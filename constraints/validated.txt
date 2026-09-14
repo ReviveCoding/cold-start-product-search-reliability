@@ -1,9 +1,9 @@
 # Validated cross-platform direct dependency set for deterministic smoke and release evidence.
 # Refresh intentionally, then rerun pipeline, tests, replay, sensitivity, and build reproducibility.
 numpy==2.4.6
-pandas==3.0.3
+pandas==3.0.5
 scipy==1.17.1
-scikit-learn==1.9.0
+scikit-learn==1.9.1
 xgboost-cpu==3.2.0; platform_system == "Linux" or platform_system == "Windows"
 xgboost==3.2.0; platform_system == "Darwin"
 fastapi==0.137.1
