@@ -238,6 +238,6 @@ This no-go decision concerns the later personalized-promotion extension and does
 
 ## Claim boundaries
 
-This repository does not claim proprietary traffic, real launch timestamps where only first-observed time exists, causal production sales lift, a live online A/B test, executed full KuaiSearch/ESCI benchmarks, Qwen3 GPU tuning, million-item FAISS profiling, a completed GitHub-hosted CI run, Docker runtime validation, or a hosted GitHub release attestation.
+This repository does not claim proprietary traffic, real launch timestamps where only first-observed time exists, causal production sales lift, a live online A/B test, executed full KuaiSearch/ESCI benchmarks, Qwen3 GPU tuning, million-item FAISS profiling, successful GitHub-hosted CI qualification, verified Docker runtime readiness, or a hosted release attestation. The most recently inspected default-branch CI run passed the Python quality matrix but failed clean-checkout smoke validation and container readiness checks; those failures require fresh qualification before any hosted release claim.
 
 See `IMPROVEMENT_AUDIT.md`, `FINAL_VALIDATION_REPORT.md`, and `PROJECT_IMPLEMENTATION_SUMMARY.md` for the full evidence trail.
