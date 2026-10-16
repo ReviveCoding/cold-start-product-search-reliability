@@ -25,11 +25,14 @@ class LambdaMARTRanker:
             n_estimators=self.n_estimators,
             max_depth=4,
             learning_rate=0.08,
-            subsample=0.9,
-            colsample_bytree=0.9,
+            # Remove stochastic row/column subsampling to test Linux/Windows parity.
+            # This is an experimental challenger: original release evidence remains frozen.
+            subsample=1.0,
+            colsample_bytree=1.0,
             random_state=self.seed,
             n_jobs=1,
             tree_method="hist",
+            lambdarank_pair_method="topk",
         )
         self.model_.fit(ordered[features], ordered[label], group=groups, verbose=False)
         return self
