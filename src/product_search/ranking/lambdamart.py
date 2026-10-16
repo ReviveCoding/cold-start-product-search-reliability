@@ -11,6 +11,25 @@ import pandas as pd
 from xgboost import XGBRanker
 
 
+_NUMERIC_FEATURE_DIGITS = 12
+
+
+def _ranker_features(
+    frame: pd.DataFrame,
+    features: list[str],
+    precision: int | None,
+) -> pd.DataFrame:
+    """Stabilize sub-ULP platform variation before histogram-based ranker training.
+
+    Preserve feature order and names for XGBoost model serialization. Historical
+    models without feature precision metadata retain their original behavior.
+    """
+    matrix = frame.loc[:, features]
+    if precision is None:
+        return matrix
+    return matrix.astype("float64").round(decimals=precision)
+
+
 @dataclass
 class LambdaMARTRanker:
     n_estimators: int = 50
@@ -19,7 +38,8 @@ class LambdaMARTRanker:
     def fit(self, frame: pd.DataFrame, features: list[str], label: str = "relevance") -> "LambdaMARTRanker":
         ordered = frame.sort_values(["query_id", "product_id"]).copy()
         groups = ordered.groupby("query_id", sort=False).size().to_numpy()
-        self.features_ = features
+        self.features_ = list(features)
+        self.feature_precision_decimals_ = _NUMERIC_FEATURE_DIGITS
         self.model_ = XGBRanker(
             objective="rank:ndcg",
             n_estimators=self.n_estimators,
@@ -31,11 +51,18 @@ class LambdaMARTRanker:
             n_jobs=1,
             tree_method="hist",
         )
-        self.model_.fit(ordered[features], ordered[label], group=groups, verbose=False)
+        self.model_.fit(
+            _ranker_features(ordered, self.features_, self.feature_precision_decimals_),
+            ordered[label],
+            group=groups,
+            verbose=False,
+        )
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
-        return self.model_.predict(frame[self.features_])
+        return self.model_.predict(
+            _ranker_features(frame, self.features_, getattr(self, "feature_precision_decimals_", None))
+        )
 
     def save(self, model_path: str | Path, metadata_path: str | Path) -> None:
         """Persist the booster with XGBoost's stable model format.
@@ -65,6 +92,7 @@ class LambdaMARTRanker:
             "features": list(self.features_),
             "n_estimators": int(self.n_estimators),
             "seed": int(self.seed),
+            "feature_precision_decimals": getattr(self, "feature_precision_decimals_", None),
         }
         temp_metadata = metadata_path.with_name(f".{metadata_path.name}.tmp")
         temp_metadata.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
@@ -84,6 +112,8 @@ class LambdaMARTRanker:
             seed=int(metadata.get("seed", 0)),
         )
         instance.features_ = list(metadata["features"])
+        # Missing metadata means legacy models retain exact pre-stabilization predictions.
+        instance.feature_precision_decimals_ = metadata.get("feature_precision_decimals")
         instance.model_ = XGBRanker()
         instance.model_.load_model(model_path)
         return instance
