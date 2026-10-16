@@ -15,6 +15,17 @@ from xgboost import XGBRanker
 class LambdaMARTRanker:
     n_estimators: int = 50
     seed: int = 42
+    # New challenger: quantize numerical inputs before training AND serving.
+    # Pre-existing metadata without this field remains in legacy raw-input mode.
+    input_round_decimals: int | None = 11
+
+    def _model_features(self, frame: pd.DataFrame) -> pd.DataFrame:
+        features = frame[self.features_]
+        return (
+            features.round(self.input_round_decimals)
+            if self.input_round_decimals is not None
+            else features
+        )
 
     def fit(self, frame: pd.DataFrame, features: list[str], label: str = "relevance") -> "LambdaMARTRanker":
         ordered = frame.sort_values(["query_id", "product_id"]).copy()
@@ -31,11 +42,11 @@ class LambdaMARTRanker:
             n_jobs=1,
             tree_method="hist",
         )
-        self.model_.fit(ordered[features], ordered[label], group=groups, verbose=False)
+        self.model_.fit(self._model_features(ordered), ordered[label], group=groups, verbose=False)
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
-        return self.model_.predict(frame[self.features_])
+        return self.model_.predict(self._model_features(frame))
 
     def save(self, model_path: str | Path, metadata_path: str | Path) -> None:
         """Persist the booster with XGBoost's stable model format.
@@ -65,6 +76,7 @@ class LambdaMARTRanker:
             "features": list(self.features_),
             "n_estimators": int(self.n_estimators),
             "seed": int(self.seed),
+            "input_round_decimals": self.input_round_decimals,
         }
         temp_metadata = metadata_path.with_name(f".{metadata_path.name}.tmp")
         temp_metadata.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
@@ -82,6 +94,7 @@ class LambdaMARTRanker:
         instance = cls(
             n_estimators=int(metadata.get("n_estimators", 0)),
             seed=int(metadata.get("seed", 0)),
+            input_round_decimals=metadata.get("input_round_decimals"),
         )
         instance.features_ = list(metadata["features"])
         instance.model_ = XGBRanker()
