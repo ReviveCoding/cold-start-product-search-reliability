@@ -9,20 +9,24 @@ def _root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def test_dependency_review_workflow_blocks_high_severity_changes():
+def test_private_dependency_review_has_fail_closed_vulnerability_audit():
     workflow = yaml.safe_load(
         (_root() / ".github" / "workflows" / "dependency-review.yml").read_text(
             encoding="utf-8"
         )
     )
     assert "pull_request" in workflow[True]
-    steps = workflow["jobs"]["dependency-review"]["steps"]
-    action = next(step for step in steps if "dependency-review-action" in step.get("uses", ""))
-    assert action["uses"] == (
-        "actions/dependency-review-action@"
-        "a1d282b36b6f3519aa1f3fc636f609c47dddb294"
-    )
-    assert action["with"]["fail-on-severity"] == "high"
+    assert workflow["permissions"] == {"contents": "read"}
+    job = workflow["jobs"]["dependency-review"]
+    steps = job["steps"]
+    assert not job.get("continue-on-error", False)
+    assert all(not step.get("continue-on-error", False) for step in steps)
+    installs = "\n".join(step.get("run", "") for step in steps)
+    assert "pip-audit==2.10.1" in installs
+    assert "pip freeze --exclude-editable" in installs
+    assert "python -m pip_audit --no-deps --strict --requirement" in installs
+    assert installs.count("python -m pip check") >= 2
+    assert '-c constraints/validated.txt -e ".[dev]"' in installs
 
 
 def test_release_workflow_attests_distributions_before_upload():
