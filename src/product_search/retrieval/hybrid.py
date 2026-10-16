@@ -6,7 +6,7 @@ import pandas as pd
 
 def _percentile(values: np.ndarray) -> np.ndarray:
     """Deterministic percentile ranks with average ties."""
-    return pd.Series(np.asarray(values, dtype=float)).rank(method="average", pct=True).to_numpy()
+    return pd.Series(np.round(np.asarray(values, dtype=float), decimals=12)).rank(method="average", pct=True).to_numpy()
 
 
 def hybrid_retrieve(
@@ -65,12 +65,16 @@ def hybrid_retrieve(
         (int(pid) in available_ids for pid in dense_ids), dtype=bool, count=len(dense_ids)
     )
 
-    lexical_order = np.argsort(
-        np.where(lexical_available, -lexical_scores, np.inf), kind="stable"
-    )[:candidate_k]
-    dense_order = np.argsort(
-        np.where(dense_available, -dense_scores, np.inf), kind="stable"
-    )[:candidate_k]
+    # Treat platform-level floating perturbations as ties, then break them by
+    # product ID. The original unrounded scores remain available for diagnostics.
+    lexical_sort_score = np.where(
+        lexical_available, -np.round(lexical_scores, decimals=12), np.inf
+    )
+    dense_sort_score = np.where(
+        dense_available, -np.round(dense_scores, decimals=12), np.inf
+    )
+    lexical_order = np.lexsort((bm25_ids, lexical_sort_score))[:candidate_k]
+    dense_order = np.lexsort((dense_ids, dense_sort_score))[:candidate_k]
     lexical_top = [int(bm25_ids[pos]) for pos in lexical_order if lexical_available[pos]]
     dense_top = [int(dense_ids[pos]) for pos in dense_order if dense_available[pos]]
     product_ids = list(dict.fromkeys([*lexical_top, *dense_top]))
