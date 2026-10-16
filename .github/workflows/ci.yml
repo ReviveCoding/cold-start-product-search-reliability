@@ -114,13 +114,18 @@ jobs:
 
           container_name="cold-start-product-search-ci"
 
-          docker run --detach --rm             --name "$container_name"             -p 127.0.0.1:8000:8000             cold-start-product-search:ci
+          # Keep the container long enough to inspect a fail-closed startup failure.
+          docker rm -f "$container_name" >/dev/null 2>&1 || true
+          docker run --detach \
+            --name "$container_name" \
+            -p 127.0.0.1:8000:8000 \
+            cold-start-product-search:ci
 
           cleanup() {
+            docker inspect --format 'state={{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' "$container_name" || true
             docker logs "$container_name" || true
-            docker stop "$container_name" || true
+            docker rm -f "$container_name" || true
           }
-
           trap cleanup EXIT
 
           for attempt in $(seq 1 30); do
