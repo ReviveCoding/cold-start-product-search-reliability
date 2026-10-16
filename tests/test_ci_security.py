@@ -9,20 +9,21 @@ def _root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def test_dependency_review_workflow_blocks_high_severity_changes():
+def test_private_dependency_audit_fails_closed_without_licensed_review():
     workflow = yaml.safe_load(
         (_root() / ".github" / "workflows" / "dependency-review.yml").read_text(
             encoding="utf-8"
         )
     )
     assert "pull_request" in workflow[True]
+    assert workflow["permissions"] == {"contents": "read"}
     steps = workflow["jobs"]["dependency-review"]["steps"]
-    action = next(step for step in steps if "dependency-review-action" in step.get("uses", ""))
-    assert action["uses"] == (
-        "actions/dependency-review-action@"
-        "a1d282b36b6f3519aa1f3fc636f609c47dddb294"
-    )
-    assert action["with"]["fail-on-severity"] == "high"
+    commands = "\n".join(step.get("run", "") for step in steps)
+    assert "pip-audit" in commands
+    assert "constraints/validated.txt" in commands
+    assert "--strict" in commands
+    assert "--ignore-vuln" not in commands
+    assert "--no-deps" not in commands
 
 
 def test_release_workflow_attests_distributions_before_upload():
