@@ -12,14 +12,13 @@ import pandas as pd
 
 from product_search.config import load_config
 from product_search.evaluation.sensitivity import (
+    DEFAULT_BOOSTS,
+    DEFAULT_DYNAMIC_FINALISTS,
     evaluate_policy_sensitivity,
     parse_policy_values,
     sensitivity_markdown,
 )
 from product_search.provenance import atomic_write_csv, atomic_write_json, atomic_write_text
-
-
-from product_search.evaluation.sensitivity import DEFAULT_BOOSTS, DEFAULT_DYNAMIC_FINALISTS
 
 
 def main() -> None:

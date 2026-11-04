@@ -4,11 +4,11 @@ import hashlib
 import json
 import platform
 import sys
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime, timezone
 from importlib import metadata
 from pathlib import Path
-from typing import Any, Iterable
-
+from typing import Any
 
 HANDOFF_SCHEMA_VERSION = "1.0"
 SOURCE_EXCLUDED_PARTS = {
@@ -42,9 +42,7 @@ def _included_source_file(relative: Path) -> bool:
     if relative.name in SOURCE_EXCLUDED_FILES:
         return False
     return not any(
-        part in SOURCE_EXCLUDED_PARTS
-        or part.endswith(".egg-info")
-        or part.endswith(".pyc")
+        part in SOURCE_EXCLUDED_PARTS or part.endswith(".egg-info") or part.endswith(".pyc")
         for part in relative.parts
     )
 
@@ -174,7 +172,9 @@ def build_handoff(
     root = root.resolve(strict=True)
     output = output.resolve()
     baseline_hashes = _read_json(baseline_hashes_path)
-    if not all(isinstance(key, str) and isinstance(value, str) for key, value in baseline_hashes.items()):
+    if not all(
+        isinstance(key, str) and isinstance(value, str) for key, value in baseline_hashes.items()
+    ):
         raise ValueError("Baseline file hashes must be a string-to-string mapping")
     candidate_hashes = source_file_hashes(root)
     changes, diff_checksum = diff_from_baseline(baseline_hashes, candidate_hashes)
@@ -190,9 +190,7 @@ def build_handoff(
     dependencies = [
         artifact_record(root, root / "pyproject.toml", kind="dependency_manifest"),
         artifact_record(root, root / "requirements.txt", kind="dependency_manifest"),
-        artifact_record(
-            root, root / "constraints" / "validated.txt", kind="validated_constraints"
-        ),
+        artifact_record(root, root / "constraints" / "validated.txt", kind="validated_constraints"),
     ]
     artifacts = [artifact_record(root, path, kind=kind) for kind, path in build_artifacts]
     payload: dict[str, Any] = {
@@ -200,7 +198,7 @@ def build_handoff(
         "project_name": "cold-start-product-search-reliability",
         "candidate_version": candidate_version,
         "package_version": upstream.get("version", "0.6.0"),
-        "created_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "created_at_utc": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         "qualification_status": "RELEASE_CANDIDATE_NOT_RELEASE_QUALIFIED",
         "source": {
             "supplied_source_commit": source_commit,
@@ -265,9 +263,7 @@ def build_handoff(
                 "behavior_ece": metrics["behavior_ece"],
                 "future_behavior_roc_auc": metrics["future_behavior_roc_auc"],
                 "dynamic_utility": dynamic["qrsbt_utility"],
-                "dynamic_p10_utility_delta": dynamic[
-                    "p10_scenario_replication_utility_delta"
-                ],
+                "dynamic_p10_utility_delta": dynamic["p10_scenario_replication_utility_delta"],
                 "ope_dr_abs_error": ope["dr_abs_error"],
                 "ope_effective_sample_size": ope["effective_sample_size"],
                 "serving_p95_ms": serving["p95_latency_ms"],

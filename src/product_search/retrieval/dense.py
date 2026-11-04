@@ -14,7 +14,7 @@ class DenseRetriever:
     dimension: int = 64
     seed: int = 42
 
-    def fit(self, products: pd.DataFrame) -> "DenseRetriever":
+    def fit(self, products: pd.DataFrame) -> DenseRetriever:
         self.product_ids_ = products.product_id.to_numpy()
         text = products.title.fillna("").astype(str).tolist()
         self.vectorizer_ = TfidfVectorizer(ngram_range=(1, 2), min_df=1, sublinear_tf=True)

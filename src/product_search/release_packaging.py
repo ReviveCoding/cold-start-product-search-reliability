@@ -6,7 +6,6 @@ import time
 import zipfile
 from pathlib import Path
 
-
 EXCLUDED_PARTS = {
     ".git",
     ".venv",
@@ -26,9 +25,7 @@ DEFAULT_SOURCE_DATE_EPOCH = 1_577_836_800  # 2020-01-01T00:00:00Z
 
 def _include_path(relative: Path, *, include_generated_artifacts: bool) -> bool:
     if any(
-        part in EXCLUDED_PARTS
-        or part.endswith(".egg-info")
-        or part.endswith(".pyc")
+        part in EXCLUDED_PARTS or part.endswith(".egg-info") or part.endswith(".pyc")
         for part in relative.parts
     ):
         return False
@@ -88,7 +85,9 @@ def build_deterministic_zip(
                 mode = stat.S_IFREG | (0o755 if executable else 0o644)
                 info.external_attr = mode << 16
                 info.compress_type = zipfile.ZIP_DEFLATED
-                archive.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+                archive.writestr(
+                    info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9
+                )
         os.replace(temp, output)
     finally:
         temp.unlink(missing_ok=True)

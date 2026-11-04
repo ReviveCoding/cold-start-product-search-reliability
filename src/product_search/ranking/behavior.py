@@ -22,7 +22,7 @@ class TemporalCalibratedBehaviorModel:
         validation: pd.DataFrame,
         features: list[str],
         label: str = "clicked",
-    ) -> "TemporalCalibratedBehaviorModel":
+    ) -> TemporalCalibratedBehaviorModel:
         self.features_ = list(features)
         self.base_model_ = Pipeline(
             [
@@ -44,7 +44,9 @@ class TemporalCalibratedBehaviorModel:
             raise ValueError("Behavior training data must contain both classes")
         self.base_model_.fit(x_train, y_train)
 
-        base_probability = self.base_model_.predict_proba(validation[self.features_].fillna(0))[:, 1]
+        base_probability = self.base_model_.predict_proba(validation[self.features_].fillna(0))[
+            :, 1
+        ]
         y_validation = validation[label].to_numpy(dtype=int)
         clipped = np.clip(base_probability, 1e-6, 1 - 1e-6)
         logits = np.log(clipped / (1 - clipped)).reshape(-1, 1)

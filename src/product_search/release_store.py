@@ -9,13 +9,12 @@ import shutil
 import socket
 import tempfile
 import uuid
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterator
 
 from product_search.provenance import verify_artifact_hashes
-
 
 POINTER_SCHEMA_VERSION = "1.0"
 _GENERATION_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -39,7 +38,7 @@ class ReleasePointer:
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _read_json(path: Path) -> dict:
@@ -121,7 +120,7 @@ def _default_generation(manifest: dict) -> str:
     fingerprint = str(manifest.get("model_fingerprint", ""))
     if len(fingerprint) != 64:
         raise RuntimeError("Release manifest does not contain a valid model fingerprint")
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     return f"{timestamp}-{fingerprint[:12]}"
 
 

@@ -21,8 +21,6 @@ from pydantic import BaseModel, Field, field_validator
 
 from product_search.pipeline import BASE_RANK_FEATURES, BEHAVIOR_FEATURES
 from product_search.policy.gate import GateConfig, apply_coverage_overreach_gate
-from product_search.ranking.lambdamart import LambdaMARTRanker
-from product_search.retrieval.hybrid import hybrid_retrieve
 from product_search.provenance import (
     ARTIFACT_SCHEMA_VERSION,
     model_fingerprint,
@@ -31,8 +29,9 @@ from product_search.provenance import (
     serving_config_sha256,
     verify_artifact_hashes,
 )
+from product_search.ranking.lambdamart import LambdaMARTRanker
 from product_search.release_store import read_generation_metadata, resolve_current_release
-
+from product_search.retrieval.hybrid import hybrid_retrieve
 
 LOGGER = logging.getLogger(__name__)
 

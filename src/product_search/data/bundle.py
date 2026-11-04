@@ -30,9 +30,7 @@ class DataBundle:
         QUERIES.validate(self.queries)
         RELEVANCE.validate(self.relevance)
         INTERACTIONS.validate(self.interactions)
-        validate_bundle_foreign_keys(
-            self.products, self.queries, self.relevance, self.interactions
-        )
+        validate_bundle_foreign_keys(self.products, self.queries, self.relevance, self.interactions)
 
     def write(self, directory: str | Path) -> None:
         destination = Path(directory)
@@ -43,7 +41,7 @@ class DataBundle:
         atomic_write_csv(destination / "interactions.csv", self.interactions)
 
     @classmethod
-    def from_directory(cls, directory: str | Path) -> "DataBundle":
+    def from_directory(cls, directory: str | Path) -> DataBundle:
         source = Path(directory)
         if not source.exists():
             raise FileNotFoundError(f"Canonical data directory does not exist: {source}")

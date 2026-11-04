@@ -5,7 +5,6 @@ import pandas as pd
 
 from .bundle import DataBundle
 
-
 SyntheticBundle = DataBundle
 
 
@@ -45,7 +44,9 @@ def generate_synthetic_bundle(
         brand = rng.choice(BRANDS)
         color = rng.choice(COLORS)
         model = f"{chr(65 + (product_id % 20))}{100 + product_id % 90}"
-        launch_block = int(rng.choice(np.arange(n_time_blocks), p=_launch_probabilities(n_time_blocks)))
+        launch_block = int(
+            rng.choice(np.arange(n_time_blocks), p=_launch_probabilities(n_time_blocks))
+        )
         quality = float(np.clip(rng.normal(0.62, 0.16), 0.1, 0.98))
         price = float(np.round(np.exp(rng.normal(3.5, 0.55)), 2))
         title = f"{brand} {model} {color} {attribute} {category.replace('_', ' ')}"
@@ -102,7 +103,9 @@ def generate_synthetic_bundle(
             same_brand = product.brand == target.brand
             same_attr = product.attribute == target.attribute
             same_model = product.model == target.model
-            compatible = same_category and (same_attr or query.intent in {"generic", "brand_category"})
+            compatible = same_category and (
+                same_attr or query.intent in {"generic", "brand_category"}
+            )
             if exact or (query.intent == "exact_model" and same_model and same_brand):
                 relation, rel = "exact", 3
             elif same_category and compatible:
@@ -161,10 +164,23 @@ def generate_synthetic_bundle(
                 user_id = int(rng.integers(0, n_users))
                 exam = 1.0 / np.log2(position + 1.5)
                 cold_penalty = 0.40 if item_popularity[product.product_id] == 0 else 0.0
-                click_logit = -2.25 + 0.95 * product.relevance + 1.0 * product.quality + np.log(exam) - cold_penalty
+                click_logit = (
+                    -2.25
+                    + 0.95 * product.relevance
+                    + 1.0 * product.quality
+                    + np.log(exam)
+                    - cold_penalty
+                )
                 click_prob = float(_sigmoid(click_logit))
                 clicked = int(rng.random() < click_prob)
-                purchase_prob = float(_sigmoid(-3.1 + 0.85 * product.relevance + 1.2 * product.quality - 0.12 * np.log1p(product.price)))
+                purchase_prob = float(
+                    _sigmoid(
+                        -3.1
+                        + 0.85 * product.relevance
+                        + 1.2 * product.quality
+                        - 0.12 * np.log1p(product.price)
+                    )
+                )
                 purchased = int(clicked and (rng.random() < purchase_prob))
                 item_popularity[product.product_id] += clicked + 2.5 * purchased
                 interaction_rows.append(

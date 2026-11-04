@@ -16,7 +16,9 @@ class LambdaMARTRanker:
     n_estimators: int = 50
     seed: int = 42
 
-    def fit(self, frame: pd.DataFrame, features: list[str], label: str = "relevance") -> "LambdaMARTRanker":
+    def fit(
+        self, frame: pd.DataFrame, features: list[str], label: str = "relevance"
+    ) -> LambdaMARTRanker:
         ordered = frame.sort_values(["query_id", "product_id"]).copy()
         groups = ordered.groupby("query_id", sort=False).size().to_numpy()
         self.features_ = features
@@ -71,9 +73,7 @@ class LambdaMARTRanker:
         os.replace(temp_metadata, metadata_path)
 
     @classmethod
-    def load(
-        cls, model_path: str | Path, metadata_path: str | Path
-    ) -> "LambdaMARTRanker":
+    def load(cls, model_path: str | Path, metadata_path: str | Path) -> LambdaMARTRanker:
         model_path = Path(model_path)
         metadata_path = Path(metadata_path)
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))

@@ -5,7 +5,6 @@ import hashlib
 import json
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_ROOT = REPO_ROOT / "evidence" / "v5"
 EVIDENCE_MANIFEST = EVIDENCE_ROOT / "EVIDENCE_MANIFEST.json"
@@ -80,23 +79,13 @@ def main() -> None:
                 "package_file_count_excluding_self": len(rows),
                 "closeout_status": evidence["closeout_status"],
                 "v5j_paired_contrast_predictive_model_viability": (
-                    final_decision[
-                        "v5j_paired_contrast_predictive_model_viability"
-                    ]
+                    final_decision["v5j_paired_contrast_predictive_model_viability"]
                 ),
-                "source_baseline_retained": final_decision[
-                    "source_baseline_retained"
-                ],
-                "final_serving_model_trained": final_decision[
-                    "final_serving_model_trained"
-                ],
+                "source_baseline_retained": final_decision["source_baseline_retained"],
+                "final_serving_model_trained": final_decision["final_serving_model_trained"],
                 "threshold_selected": final_decision["threshold_selected"],
-                "calibration_seeds_executed": final_decision[
-                    "calibration_seeds_executed"
-                ],
-                "confirmation_seeds_executed": final_decision[
-                    "confirmation_seeds_executed"
-                ],
+                "calibration_seeds_executed": final_decision["calibration_seeds_executed"],
+                "confirmation_seeds_executed": final_decision["confirmation_seeds_executed"],
             },
             indent=2,
             sort_keys=True,

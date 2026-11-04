@@ -1,9 +1,9 @@
 from fastapi.testclient import TestClient
 
 from product_search.serving.app import (
-    SearchService,
     SearchResponse,
     SearchResult,
+    SearchService,
     create_app,
     service_dependency,
 )

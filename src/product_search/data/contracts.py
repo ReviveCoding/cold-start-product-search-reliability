@@ -1,11 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import numpy as np
 import pandas as pd
-
 
 Validator = Callable[[pd.DataFrame], None]
 
@@ -37,7 +36,11 @@ class FrameContract:
 
 def _nonnegative(columns: tuple[str, ...]) -> Validator:
     def validate(frame: pd.DataFrame) -> None:
-        bad = [column for column in columns if (pd.to_numeric(frame[column], errors="coerce") < 0).any()]
+        bad = [
+            column
+            for column in columns
+            if (pd.to_numeric(frame[column], errors="coerce") < 0).any()
+        ]
         if bad:
             raise ValueError(f"columns must be nonnegative: {bad}")
 
@@ -79,6 +82,7 @@ PRODUCTS = FrameContract(
     ("product_id",),
     (_nonnegative(("product_id", "price", "launch_block")), _bounded("quality", 0.0, 1.0)),
 )
+
 
 def _optional_nonnegative(column: str) -> Validator:
     def validate(frame: pd.DataFrame) -> None:
