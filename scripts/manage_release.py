@@ -5,9 +5,9 @@ import argparse
 import json
 from pathlib import Path
 
-from _bootstrap import bootstrap
+from _bootstrap import bootstrap_src
 
-bootstrap()
+bootstrap_src()
 
 from product_search.release_store import (  # noqa: E402
     force_unlock,

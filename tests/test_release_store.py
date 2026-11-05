@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -56,6 +58,25 @@ def test_publish_and_rollback_use_atomic_generation_pointer(tmp_path: Path):
     assert rolled_back.generation == "g1"
     assert rolled_back.previous_generation == "g2"
     assert resolve_current_release(release_root).name == "g1"
+
+
+def test_release_cli_reports_the_published_generation(tmp_path: Path):
+    root = tmp_path / "store"
+    source = _bundle(tmp_path, "source", "a" * 64, "ready")
+    publish_release(source, root, generation="g1")
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "manage_release.py"
+    completed = subprocess.run(
+        [sys.executable, str(script), "status", "--release-root", str(root)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    status = json.loads(completed.stdout)
+    assert status["generation"] == "g1"
+    assert Path(status["artifact_dir"]) == root / "generations" / "g1"
 
 
 def test_publication_lock_rejects_concurrent_writer(tmp_path: Path):
