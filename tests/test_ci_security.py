@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -9,20 +12,39 @@ def _root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def test_dependency_review_workflow_blocks_high_severity_changes():
-    workflow = yaml.safe_load(
-        (_root() / ".github" / "workflows" / "dependency-review.yml").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert "pull_request" in workflow[True]
-    steps = workflow["jobs"]["dependency-review"]["steps"]
-    action = next(step for step in steps if "dependency-review-action" in step.get("uses", ""))
-    assert action["uses"] == (
-        "actions/dependency-review-action@"
-        "a1d282b36b6f3519aa1f3fc636f609c47dddb294"
-    )
-    assert action["with"]["fail-on-severity"] == "high"
+def test_dependency_review_blocks_new_findings_and_incomplete_scans(tmp_path):
+    def report(advisories):
+        return {
+            "results": [
+                {
+                    "packages": [
+                        {
+                            "package": {"ecosystem": "PyPI", "name": "example", "version": "1.0"},
+                            "vulnerabilities": [{"id": advisory} for advisory in advisories],
+                        }
+                    ]
+                }
+            ]
+        }
+
+    base = tmp_path / "base.json"
+    head = tmp_path / "head.json"
+    base.write_text(json.dumps(report(["PYSEC-base"])), encoding="utf-8")
+    command = [
+        sys.executable,
+        str(_root() / "scripts" / "review_dependencies.py"),
+        str(base),
+        str(head),
+    ]
+    for payload, expected in (
+        (report(["PYSEC-base"]), 0),
+        (report([]), 0),
+        (report(["PYSEC-base", "PYSEC-new"]), 1),
+        ({"results": []}, 1),
+    ):
+        head.write_text(json.dumps(payload), encoding="utf-8")
+        completed = subprocess.run(command, check=False, capture_output=True, text=True)
+        assert completed.returncode == expected, completed.stderr
 
 
 def test_release_workflow_attests_distributions_before_upload():

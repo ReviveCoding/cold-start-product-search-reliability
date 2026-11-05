@@ -9,11 +9,80 @@ permissions:
 jobs:
   dependency-review:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Reject newly introduced vulnerable dependencies
-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
-          fail-on-severity: high
+          python-version: "3.11"
+      - name: Compare dependency advisories
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          audit_dir="$(mktemp -d "$RUNNER_TEMP/dependency-review.XXXXXX")"
+          trap 'rm -rf "$audit_dir"' EXIT
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_linux_amd64 \
+            -o "$audit_dir/osv-scanner"
+          printf '%s  %s\n' \
+            160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b \
+            "$audit_dir/osv-scanner" | sha256sum --check
+          chmod +x "$audit_dir/osv-scanner"
+
+          git worktree add --detach "$audit_dir/base" "$BASE_SHA"
+          trap 'git worktree remove --force "$audit_dir/base"; rm -rf "$audit_dir"' EXIT
+
+          scan() {
+            local report="$1"
+            shift
+            local status=0
+            "$audit_dir/osv-scanner" scan source --offline --all-packages \
+              --config "$audit_dir/osv-scanner.toml" --format json \
+              --output-file "$report" "$@" || status=$?
+            # Exit 1 can indicate findings. A usable report is still required.
+            if [[ "$status" -gt 1 || ! -s "$report" ]]; then
+              printf 'OSV scan failed (exit %s).\n' "$status" >&2
+              return 1
+            fi
+          }
+
+          resolve() {
+            local source="$1"
+            local output="$2"
+            python -m pip install --dry-run --ignore-installed --quiet --disable-pip-version-check \
+              --report "$output/pip.json" -c "$source/constraints/validated.txt" "$source[dev]"
+            python - "$output" <<'PYTHON'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          resolved = json.loads((root / "pip.json").read_text(encoding="utf-8"))["install"]
+          direct = [entry for entry in resolved if entry["is_direct"]]
+          if len(direct) != 1 or not direct[0].get("requested"):
+              raise SystemExit("Dependency review requires registry packages and one local project")
+          pins = sorted(
+              f"{entry['metadata']['name']}=={entry['metadata']['version']}"
+              for entry in resolved
+              if not entry["is_direct"]
+          )
+          if not pins:
+              raise SystemExit("No registry dependencies were resolved")
+          (root / "requirements.txt").write_text("\n".join(pins) + "\n", encoding="utf-8")
+          PYTHON
+          }
+
+          mkdir "$audit_dir/base-deps" "$audit_dir/head-deps"
+          resolve "$audit_dir/base" "$audit_dir/base-deps"
+          resolve "$PWD" "$audit_dir/head-deps"
+          export XDG_CACHE_HOME="$audit_dir/cache"
+          touch "$audit_dir/osv-scanner.toml"
+          scan "$audit_dir/base.json" --download-offline-databases \
+            "--lockfile=$audit_dir/base-deps/requirements.txt"
+          scan "$audit_dir/head.json" "--lockfile=$audit_dir/head-deps/requirements.txt"
+          python scripts/review_dependencies.py "$audit_dir/base.json" "$audit_dir/head.json"

@@ -14,7 +14,7 @@ COPY src ./src
 COPY scripts ./scripts
 COPY configs ./configs
 RUN python -m pip install --upgrade pip && python -m pip install -c constraints/validated.txt .
-RUN python scripts/run_full_pipeline.py --config configs/smoke.yaml
+RUN python scripts/run_full_pipeline.py --config configs/smoke.yaml --require-launch
 
 FROM python:3.11-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
