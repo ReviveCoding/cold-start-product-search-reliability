@@ -130,6 +130,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/smoke.yaml")
     parser.add_argument("--stage-timeout-seconds", type=float, default=240.0)
+    parser.add_argument(
+        "--require-launch",
+        action="store_true",
+        help="Exit with an error if the bundle does not qualify for serving.",
+    )
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[1]
@@ -223,6 +228,8 @@ def main() -> None:
         "runtime_seconds": time.perf_counter() - started,
     }
     print(json.dumps(result, indent=2, sort_keys=True))
+    if args.require_launch and release["status"] != "LAUNCH":
+        raise SystemExit(f"Release {release['status']}: {release['failed_gates']}")
 
 
 if __name__ == "__main__":

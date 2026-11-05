@@ -7,7 +7,6 @@ import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import CountVectorizer
 
-
 _TOKEN = re.compile(r"(?u)\b\w\w+\b")
 
 
@@ -16,7 +15,7 @@ class BM25Retriever:
     k1: float = 1.5
     b: float = 0.75
 
-    def fit(self, products: pd.DataFrame) -> "BM25Retriever":
+    def fit(self, products: pd.DataFrame) -> BM25Retriever:
         self.product_ids_ = products.product_id.to_numpy()
         text = products["title"].fillna("").astype(str).tolist()
         self.vectorizer_ = CountVectorizer(token_pattern=_TOKEN.pattern, lowercase=True)

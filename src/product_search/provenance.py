@@ -5,13 +5,13 @@ import json
 import os
 import platform
 import tempfile
+from collections.abc import Iterable
 from importlib import metadata
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import joblib
 import pandas as pd
-
 
 ARTIFACT_SCHEMA_VERSION = "6.0"
 RUNTIME_PACKAGES: tuple[str, ...] = (
@@ -182,10 +182,7 @@ def runtime_environment(packages: tuple[str, ...] = RUNTIME_PACKAGES) -> dict[st
 
 def package_versions(packages: tuple[str, ...] = RUNTIME_PACKAGES) -> dict[str, str]:
     environment = runtime_environment(packages)
-    return {
-        name: str(record["version"])
-        for name, record in environment["packages"].items()
-    }
+    return {name: str(record["version"]) for name, record in environment["packages"].items()}
 
 
 def write_artifact_requirements(path: Path, environment: dict[str, Any]) -> None:
@@ -201,7 +198,6 @@ def write_artifact_requirements(path: Path, environment: dict[str, Any]) -> None
         if version != "not-installed":
             lines.append(f"{distribution}=={version}")
     atomic_write_text(path, "\n".join(lines) + "\n")
-
 
 
 def package_source_sha256(package_root: Path | None = None) -> str:
@@ -243,9 +239,9 @@ def serving_config_sha256(config: dict[str, Any]) -> str:
 
 
 def canonical_json_sha256(value: Any) -> str:
-    canonical = json.dumps(
-        value, sort_keys=True, separators=(",", ":"), allow_nan=False
-    ).encode("utf-8")
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode(
+        "utf-8"
+    )
     return hashlib.sha256(canonical).hexdigest()
 
 

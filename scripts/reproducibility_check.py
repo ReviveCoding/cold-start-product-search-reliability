@@ -1,4 +1,5 @@
 """Cross-platform independent replay against an existing validated smoke run."""
+
 from __future__ import annotations
 
 import argparse
@@ -12,7 +13,6 @@ import sys
 from pathlib import Path
 
 import yaml
-
 
 DETERMINISTIC_FILES = (
     "metrics.json",
@@ -47,7 +47,12 @@ def _run_model_stage(root: Path, config: Path, timeout_seconds: float) -> None:
     env["PYTHONPATH"] = str(root / "src") + os.pathsep + env.get("PYTHONPATH", "")
     env["PRODUCT_SEARCH_HARD_STAGE_EXIT"] = "1"
     env.setdefault("PYTHONHASHSEED", "0")
-    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    for name in (
+        "OMP_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+    ):
         env[name] = "1"
     completed = subprocess.run(
         [sys.executable, str(root / "scripts" / "run_model_stage.py"), "--config", str(config)],
@@ -99,8 +104,12 @@ def main() -> int:
     if metadata.get("stage_status") != "complete" or manifest.get("stage_status") != "complete":
         raise RuntimeError("Configured reference artifact is not marked complete")
     if manifest.get("config_file_sha256") != _sha256(config_path):
-        raise RuntimeError("Configured reference artifact was produced from a different config file")
-    missing_reference = [relative for relative in DETERMINISTIC_FILES if not (reference / relative).is_file()]
+        raise RuntimeError(
+            "Configured reference artifact was produced from a different config file"
+        )
+    missing_reference = [
+        relative for relative in DETERMINISTIC_FILES if not (reference / relative).is_file()
+    ]
     if missing_reference:
         raise RuntimeError(f"Reference artifact is incomplete: {missing_reference}")
 

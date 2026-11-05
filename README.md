@@ -58,7 +58,7 @@ The implementation combines time-aware retrieval, semantic ranking, calibrated b
 - sanitized public model manifest endpoint;
 - process-isolated pipeline and 25-shard test runner;
 - deterministic source ZIP, enhanced ZIP, wheel, and normalized sdist builds;
-- GitHub dependency review, full-SHA action pinning, Dependabot, and artifact-attestation workflow configuration.
+- OSV dependency review, full-SHA action pinning, Dependabot, and artifact-attestation workflow configuration.
 
 ## Validated smoke evidence
 
@@ -222,7 +222,7 @@ The workflows configure:
 
 - Ubuntu Python 3.11/3.13 and Windows Python 3.11;
 - sharded tests, lint, compile, clean integration, replay, and deterministic build checks;
-- PR dependency review with a high-severity failure threshold;
+- PR dependency review that compares resolved CPU and development packages against the local OSV advisory database;
 - all third-party actions pinned to full commit SHAs;
 - release-tag to package-version validation;
 - wheel, sdist, and checksum build provenance attestations;

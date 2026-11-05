@@ -27,8 +27,8 @@ from product_search.provenance import (
     artifact_hashes,
     atomic_write_csv,
     atomic_write_json,
-    canonical_json_sha256,
     atomic_write_text,
+    canonical_json_sha256,
     model_fingerprint,
     package_source_sha256,
     runtime_environment,
@@ -97,14 +97,9 @@ def write_reports(
         reports / "release_decision.md",
         "# Release Decision\n\n"
         + f"## {release['status']}\n\n"
-        + "\n".join(
-            f"- **{k}**: {'PASS' if v else 'FAIL'}" for k, v in release["gates"].items()
-        )
+        + "\n".join(f"- **{k}**: {'PASS' if v else 'FAIL'}" for k, v in release["gates"].items())
         + "\n\n## Diagnostics\n\n"
-        + "\n".join(
-            f"- **{k}**: {_format_value(v)}"
-            for k, v in release["diagnostics"].items()
-        )
+        + "\n".join(f"- **{k}**: {_format_value(v)}" for k, v in release["diagnostics"].items())
         + "\n",
     )
     atomic_write_text(
@@ -134,8 +129,6 @@ def write_reports(
         "- The untouched future-block audit evaluates only the frozen release-time catalog; it does not evaluate products launched after the cutoff.\n"
         "- Qwen3, FAISS, and GPU paths are implemented but require opt-in dependencies and external model/data downloads.\n",
     )
-
-
 
 
 def benchmark_serving_path(out: Path, *, max_queries: int = 24, k: int = 10) -> dict:
@@ -174,6 +167,7 @@ def benchmark_serving_path(out: Path, *, max_queries: int = 24, k: int = 10) -> 
         "result_contract_pass": bool(contract_pass),
     }
 
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=42)
@@ -205,7 +199,10 @@ def main() -> None:
         raise RuntimeError(f"Required upstream artifacts are missing: {missing}")
     model_meta = json.loads(required_stages["model"].read_text(encoding="utf-8"))
     dynamic_meta = json.loads(required_stages["dynamic"].read_text(encoding="utf-8"))
-    if model_meta.get("stage_status") != "complete" or dynamic_meta.get("stage_status") != "complete":
+    if (
+        model_meta.get("stage_status") != "complete"
+        or dynamic_meta.get("stage_status") != "complete"
+    ):
         raise RuntimeError("An upstream stage is not marked complete")
 
     metrics = json.loads(required_stages["metrics"].read_text(encoding="utf-8"))
@@ -222,9 +219,7 @@ def main() -> None:
     atomic_write_json(sensitivity_dir / "policy_sensitivity.json", sensitivity)
     atomic_write_text(
         sensitivity_dir / "policy_sensitivity.md",
-        sensitivity_markdown(
-            sensitivity_frame, float(sensitivity["selected_max_boost"])
-        ),
+        sensitivity_markdown(sensitivity_frame, float(sensitivity["selected_max_boost"])),
     )
 
     environment = runtime_environment()
@@ -255,9 +250,7 @@ def main() -> None:
     model_paths = [*serving_model_paths, *evidence_paths]
     model_hashes = artifact_hashes(out, serving_model_paths)
     config_file_sha256 = sha256_file(config.source_path)
-    model_config = {
-        key: value for key, value in config.raw.items() if key != "output_dir"
-    }
+    model_config = {key: value for key, value in config.raw.items() if key != "output_dir"}
     config_sha256 = canonical_json_sha256(model_config)
     scoring_config_sha256 = serving_config_sha256(config.raw)
     serving_code_hash = package_source_sha256()
@@ -269,9 +262,7 @@ def main() -> None:
     repository_root = Path(__file__).resolve().parents[1]
     configured_output = Path(str(config.raw["output_dir"]))
     artifact_prefix = (
-        configured_output.as_posix()
-        if not configured_output.is_absolute()
-        else "${ARTIFACT_DIR}"
+        configured_output.as_posix() if not configured_output.is_absolute() else "${ARTIFACT_DIR}"
     )
     try:
         config_argument = config.source_path.resolve().relative_to(repository_root).as_posix()

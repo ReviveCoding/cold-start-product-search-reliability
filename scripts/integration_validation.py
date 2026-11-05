@@ -3,6 +3,7 @@
 The validator regenerates all smoke artifacts, verifies integrity hashes and stage contracts, loads the
 same scoring service used by FastAPI, and compares direct and HTTP results.
 """
+
 from __future__ import annotations
 
 from _bootstrap import bootstrap_src
@@ -27,13 +28,14 @@ from product_search.provenance import (
     serving_config_sha256,
     verify_artifact_hashes,
 )
-from product_search.serving.app import SearchService, create_app, get_service
 from product_search.release_store import (
     publish_release,
     read_pointer,
     resolve_current_release,
     rollback_release,
 )
+from product_search.serving.app import SearchService, create_app, get_service
+
 
 def _run_uvicorn_validator(
     root: Path,
@@ -58,8 +60,7 @@ def _run_uvicorn_validator(
     )
     if completed.returncode != 0:
         raise SystemExit(
-            "Real Uvicorn validation failed:\n"
-            + (completed.stdout + completed.stderr)[-4000:]
+            "Real Uvicorn validation failed:\n" + (completed.stdout + completed.stderr)[-4000:]
         )
     try:
         payload = json.loads(completed.stdout)
@@ -147,7 +148,9 @@ def main() -> None:
     model_hashes = manifest.get("model_artifact_hashes")
     if not isinstance(serving_hashes, dict) or serving_hashes != model_hashes:
         raise SystemExit("Serving and model artifact hash contracts are missing or inconsistent")
-    if any(manifest["artifact_hashes"].get(path) != digest for path, digest in serving_hashes.items()):
+    if any(
+        manifest["artifact_hashes"].get(path) != digest for path, digest in serving_hashes.items()
+    ):
         raise SystemExit("Serving artifact hashes are not a valid subset of release hashes")
     verify_artifact_hashes(output, serving_hashes)
     fingerprint = str(manifest.get("model_fingerprint", ""))
@@ -187,9 +190,7 @@ def main() -> None:
     if not release["gates"].get("policy_sensitivity", False):
         raise SystemExit("Policy sensitivity release gate did not pass")
     sensitivity = json.loads(
-        (output / "policy_sensitivity" / "policy_sensitivity.json").read_text(
-            encoding="utf-8"
-        )
+        (output / "policy_sensitivity" / "policy_sensitivity.json").read_text(encoding="utf-8")
     )
     if sensitivity.get("status") != "PASS":
         raise SystemExit("Policy sensitivity artifact is not PASS")
@@ -321,8 +322,10 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="product-search-release-store-") as temp_dir:
         release_root = Path(temp_dir)
+
         def validator(path: Path) -> None:
             SearchService(path, verify_hashes=True)
+
         first_pointer = publish_release(
             output,
             release_root,
@@ -339,9 +342,7 @@ def main() -> None:
             raise SystemExit("Atomic release publication did not preserve generation history")
         deployed = release_root / "generations" / "smoke-b"
         deployed_files = {
-            path.relative_to(deployed).as_posix()
-            for path in deployed.rglob("*")
-            if path.is_file()
+            path.relative_to(deployed).as_posix() for path in deployed.rglob("*") if path.is_file()
         }
         expected_deployed_files = {
             "manifest.json",
@@ -352,9 +353,11 @@ def main() -> None:
             raise SystemExit("Published generation is not the minimal verified serving closure")
 
         pointer_before_failure = read_pointer(release_root)
+
         def reject_publish(path: Path) -> None:
             del path
             raise RuntimeError("injected runtime validation failure")
+
         try:
             publish_release(
                 output,
@@ -399,9 +402,7 @@ def main() -> None:
         "serving_p95_latency_ms": serving_benchmark["p95_latency_ms"],
         "uvicorn_requests": uvicorn_result["requests"],
         "uvicorn_concurrency": uvicorn_result["concurrency"],
-        "uvicorn_throughput_requests_per_second": uvicorn_result[
-            "throughput_requests_per_second"
-        ],
+        "uvicorn_throughput_requests_per_second": uvicorn_result["throughput_requests_per_second"],
         "uvicorn_multiworker_requests": multiworker_result["requests"],
         "uvicorn_workers": multiworker_result["workers"],
         "uvicorn_multiworker_model_consistency": "PASS",

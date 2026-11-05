@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from copy import deepcopy
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -59,7 +59,7 @@ class DCNRanker:
         features: list[str],
         label: str = "clicked",
         validation: pd.DataFrame | None = None,
-    ) -> "DCNRanker":
+    ) -> DCNRanker:
         if not torch.cuda.is_available():
             torch.set_num_threads(1)
             try:
@@ -73,9 +73,7 @@ class DCNRanker:
             torch.cuda.reset_peak_memory_stats()
         self.features_ = list(features)
         self.scaler_ = StandardScaler()
-        x = self.scaler_.fit_transform(
-            frame[self.features_].fillna(0).to_numpy(dtype=np.float32)
-        )
+        x = self.scaler_.fit_transform(frame[self.features_].fillna(0).to_numpy(dtype=np.float32))
         y = frame[label].to_numpy(dtype=np.float32)
         self.device_ = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.amp_enabled_ = bool(self.use_amp and self.device_.type == "cuda")
@@ -136,10 +134,13 @@ class DCNRanker:
             if validation_tensors is not None:
                 self.model_.eval()
                 vx, vy = validation_tensors
-                with torch.no_grad(), torch.amp.autocast(
-                    device_type=self.device_.type,
-                    dtype=torch.float16,
-                    enabled=self.amp_enabled_,
+                with (
+                    torch.no_grad(),
+                    torch.amp.autocast(
+                        device_type=self.device_.type,
+                        dtype=torch.float16,
+                        enabled=self.amp_enabled_,
+                    ),
                 ):
                     validation_loss = float(loss_fn(self.model_(vx), vy).detach().cpu())
                 monitored = validation_loss
@@ -164,26 +165,23 @@ class DCNRanker:
             self.model_.load_state_dict(best_state)
         self.epochs_trained_ = len(self.history_)
         self.peak_vram_bytes_ = (
-            int(torch.cuda.max_memory_allocated(self.device_))
-            if self.device_.type == "cuda"
-            else 0
+            int(torch.cuda.max_memory_allocated(self.device_)) if self.device_.type == "cuda" else 0
         )
         return self
 
     def predict_proba(self, frame: pd.DataFrame) -> np.ndarray:
-        x = self.scaler_.transform(
-            frame[self.features_].fillna(0).to_numpy(dtype=np.float32)
-        )
+        x = self.scaler_.transform(frame[self.features_].fillna(0).to_numpy(dtype=np.float32))
         self.model_.eval()
-        with torch.no_grad(), torch.amp.autocast(
-            device_type=self.device_.type,
-            dtype=torch.float16,
-            enabled=self.amp_enabled_,
+        with (
+            torch.no_grad(),
+            torch.amp.autocast(
+                device_type=self.device_.type,
+                dtype=torch.float16,
+                enabled=self.amp_enabled_,
+            ),
         ):
             logits = self.model_(torch.from_numpy(x).to(self.device_))
             return torch.sigmoid(logits.float()).cpu().numpy()
 
     def state_dict_cpu(self) -> dict:
-        return {
-            key: value.detach().cpu() for key, value in self.model_.state_dict().items()
-        }
+        return {key: value.detach().cpu() for key, value in self.model_.state_dict().items()}

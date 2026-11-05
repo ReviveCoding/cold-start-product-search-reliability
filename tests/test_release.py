@@ -2,7 +2,6 @@ from copy import deepcopy
 
 from product_search.policy.release import evaluate_release
 
-
 THRESHOLDS = {
     "max_overall_ndcg_drop": 0.005,
     "max_overall_ndcg_drop_ci": 0.015,

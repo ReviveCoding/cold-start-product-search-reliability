@@ -12,7 +12,6 @@ from sklearn.metrics import accuracy_score, brier_score_loss, log_loss
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-
 _TOKEN = re.compile(r"(?u)\b\w+\b")
 _RELATIONS = ("exact", "substitute", "complement", "irrelevant")
 _INTENTS = ("generic", "exact_model", "attribute", "brand_category", "accessory")
@@ -78,7 +77,7 @@ class QRSBT:
         validation_query_ids: set[int] | None = None,
         query_anchor_ids: dict[int, int] | None = None,
         precomputed_neighbors: pd.DataFrame | None = None,
-    ) -> "QRSBT":
+    ) -> QRSBT:
         self.products_ = products.set_index("product_id").copy()
         self.queries_ = queries.set_index("query_id").copy()
         dense_ids = np.asarray(dense_product_ids, dtype=int)

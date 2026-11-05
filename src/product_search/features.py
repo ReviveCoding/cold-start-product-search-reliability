@@ -5,7 +5,6 @@ from collections import defaultdict
 import numpy as np
 import pandas as pd
 
-
 BEHAVIOR_COLUMNS = [
     "prior_impressions",
     "prior_clicks",
@@ -77,14 +76,15 @@ def build_product_behavior_snapshot(
     """Create one cutoff-safe behavior row per product for full-corpus scoring and serving."""
     past = interactions[interactions.time_block < cutoff_block].copy()
     grouped = (
-        past.groupby("product_id", as_index=False)
-        .agg(
+        past.groupby("product_id", as_index=False).agg(
             prior_impressions=("impressed", "sum"),
             prior_clicks=("clicked", "sum"),
             prior_purchases=("purchased", "sum"),
         )
         if not past.empty
-        else pd.DataFrame(columns=["product_id", "prior_impressions", "prior_clicks", "prior_purchases"])
+        else pd.DataFrame(
+            columns=["product_id", "prior_impressions", "prior_clicks", "prior_purchases"]
+        )
     )
     result = products[["product_id", "launch_block"]].merge(grouped, on="product_id", how="left")
     for column in ("prior_impressions", "prior_clicks", "prior_purchases"):
@@ -129,7 +129,9 @@ def add_retrieval_features(
         for qid, pid in zip(result.query_id, result.product_id)
     ]
     prod = products.set_index("product_id")
-    result["price_log"] = np.log1p([float(prod.loc[int(pid), "price"]) for pid in result.product_id])
+    result["price_log"] = np.log1p(
+        [float(prod.loc[int(pid), "price"]) for pid in result.product_id]
+    )
     result["quality"] = [float(prod.loc[int(pid), "quality"]) for pid in result.product_id]
     result["launch_block"] = [int(prod.loc[int(pid), "launch_block"]) for pid in result.product_id]
     result["query_text"] = [str(query_map[int(qid)]) for qid in result.query_id]
@@ -189,12 +191,12 @@ def build_temporal_product_behavior_reference(
                     "behavior_velocity": velocity[available],
                 }
             )
-            snapshot["smoothed_ctr"] = (
-                snapshot.prior_clicks + 1.0
-            ) / (snapshot.prior_impressions + 5.0)
-            snapshot["smoothed_purchase_rate"] = (
-                snapshot.prior_purchases + 0.5
-            ) / (snapshot.prior_impressions + 8.0)
+            snapshot["smoothed_ctr"] = (snapshot.prior_clicks + 1.0) / (
+                snapshot.prior_impressions + 5.0
+            )
+            snapshot["smoothed_purchase_rate"] = (snapshot.prior_purchases + 0.5) / (
+                snapshot.prior_impressions + 8.0
+            )
             snapshot["first_observed_age"] = np.maximum(
                 0,
                 block

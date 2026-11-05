@@ -6,7 +6,6 @@ from typing import Any
 
 import yaml
 
-
 _REQUIRED_SECTIONS = ("retrieval", "ranking", "qrsbt", "simulation", "release")
 _CONFIG_SCHEMA_VERSION = "6.0"
 _TOP_LEVEL_KEYS = {

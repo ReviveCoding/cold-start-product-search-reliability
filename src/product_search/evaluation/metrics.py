@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from typing import Iterable
+from collections.abc import Iterable
 
 import numpy as np
 import pandas as pd
@@ -152,13 +152,9 @@ def expected_calibration_error(
     edges = np.linspace(0, 1, bins + 1)
     error = 0.0
     for low, high in zip(edges[:-1], edges[1:]):
-        mask = (probability >= low) & (
-            probability < high if high < 1 else probability <= high
-        )
+        mask = (probability >= low) & (probability < high if high < 1 else probability <= high)
         if mask.any():
-            error += mask.mean() * abs(
-                float(y_true[mask].mean()) - float(probability[mask].mean())
-            )
+            error += mask.mean() * abs(float(y_true[mask].mean()) - float(probability[mask].mean()))
     return float(error)
 
 
@@ -176,9 +172,7 @@ def prediction_metrics(
     }
 
 
-def _bootstrap_query_deltas(
-    deltas: np.ndarray, *, samples: int, seed: int
-) -> tuple[float, float]:
+def _bootstrap_query_deltas(deltas: np.ndarray, *, samples: int, seed: int) -> tuple[float, float]:
     deltas = np.asarray(deltas, dtype=float)
     if deltas.size == 0:
         return 0.0, 0.0
@@ -188,9 +182,7 @@ def _bootstrap_query_deltas(
     return float(np.quantile(means, 0.025)), float(np.quantile(means, 0.975))
 
 
-def _query_ndcg_deltas(
-    frame: pd.DataFrame, baseline_col: str, candidate_col: str
-) -> np.ndarray:
+def _query_ndcg_deltas(frame: pd.DataFrame, baseline_col: str, candidate_col: str) -> np.ndarray:
     deltas = []
     for _, group in frame.groupby("query_id", sort=False):
         baseline = _query_ndcg(group, baseline_col, 10)
@@ -228,6 +220,7 @@ def _query_irrelevant_deltas(
             - float((baseline_top.loc[baseline_judged, "relevance"] == 0).mean())
         )
     return np.asarray(deltas, dtype=float)
+
 
 def ranking_report(
     frame: pd.DataFrame, *, bootstrap_samples: int = 300, seed: int = 42

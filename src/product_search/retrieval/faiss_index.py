@@ -25,7 +25,7 @@ class FaissProductIndex:
             ) from exc
         self.faiss = faiss
 
-    def fit(self, product_ids: np.ndarray, embeddings: np.ndarray) -> "FaissProductIndex":
+    def fit(self, product_ids: np.ndarray, embeddings: np.ndarray) -> FaissProductIndex:
         vectors = np.asarray(embeddings, dtype=np.float32).copy()
         self.faiss.normalize_L2(vectors)
         dimension = int(vectors.shape[1])

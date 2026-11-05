@@ -26,7 +26,6 @@ from .retrieval.dense import DenseRetriever
 from .retrieval.hybrid import build_query_anchor_map
 from .substitutes.qrsbt import QRSBT, QRSBTConfig
 
-
 BASE_RANK_FEATURES = [
     "bm25_score",
     "dense_score",
