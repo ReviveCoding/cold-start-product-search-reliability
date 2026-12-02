@@ -55,8 +55,8 @@ def _cross_fitted_outcomes(
             validation[["x0", "x1", "x2", "action"]]
         )[:, 1]
         mu_all = np.zeros((len(validation_index), n_actions), dtype=float)
+        action_frame = validation[["x0", "x1", "x2"]].copy()
         for action in range(n_actions):
-            action_frame = validation[["x0", "x1", "x2"]].copy()
             action_frame["action"] = action
             mu_all[:, action] = model.predict_proba(action_frame)[:, 1]
         dm_values[validation_index] = np.sum(
@@ -71,7 +71,8 @@ def _mean_ci(values: np.ndarray, *, seed: int, samples: int = 1000) -> tuple[flo
     means = np.empty(samples, dtype=float)
     for index in range(samples):
         means[index] = float(np.mean(values[rng.integers(0, n, n)]))
-    return float(np.quantile(means, 0.025)), float(np.quantile(means, 0.975))
+    lower, upper = np.quantile(means, [0.025, 0.975])
+    return float(lower), float(upper)
 
 
 def estimate_ope(
