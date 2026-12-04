@@ -9,6 +9,13 @@ def _percentile(values: np.ndarray) -> np.ndarray:
     return pd.Series(np.asarray(values, dtype=float)).rank(method="average", pct=True).to_numpy()
 
 
+def validate_hybrid_settings(candidate_k, lexical_weight, dense_weight):
+    if candidate_k < 1:
+        raise ValueError("candidate_k must be positive")
+    if lexical_weight < 0 or dense_weight < 0 or lexical_weight + dense_weight <= 0:
+        raise ValueError("hybrid weights must be nonnegative with a positive sum")
+
+
 def hybrid_retrieve(
     query: str,
     *,
@@ -25,6 +32,7 @@ def hybrid_retrieve(
     The function is shared by offline candidate generation, query-anchor construction, and serving,
     preventing silent differences in availability filters, tie-breaking, or score normalization.
     """
+    validate_hybrid_settings(candidate_k, lexical_weight, dense_weight)
     return hybrid_from_scores(
         products, bm25.product_ids_, bm25.score(query), dense.product_ids_, dense.score(query),
         candidate_k, cutoff_block=cutoff_block, lexical_weight=lexical_weight, dense_weight=dense_weight,
@@ -35,10 +43,7 @@ def hybrid_from_scores(
     products, bm25_ids, lexical_scores, dense_ids, dense_scores, candidate_k,
     *, cutoff_block=None, lexical_weight=0.45, dense_weight=0.55,
 ) -> pd.DataFrame:
-    if candidate_k < 1:
-        raise ValueError("candidate_k must be positive")
-    if lexical_weight < 0 or dense_weight < 0 or lexical_weight + dense_weight <= 0:
-        raise ValueError("hybrid weights must be nonnegative with a positive sum")
+    validate_hybrid_settings(candidate_k, lexical_weight, dense_weight)
     lexical_scores = np.asarray(lexical_scores, dtype=float)
     dense_scores = np.asarray(dense_scores, dtype=float)
     bm25_ids = np.asarray(bm25_ids, dtype=int)

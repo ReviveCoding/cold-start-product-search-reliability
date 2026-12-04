@@ -141,8 +141,12 @@ def _add_strict_temporal_retrieval_context(
             where = positions.get(query_id)
             if where is not None:
                 ids = product_ids[where]
-                bm_feature[where] = lexical[bm_index.get_indexer(ids)]
-                dense_feature[where] = semantic[dense_index.get_indexer(ids)]
+                bm_pos = bm_index.get_indexer(ids)
+                dense_pos = dense_index.get_indexer(ids)
+                if (bm_pos < 0).any() or (dense_pos < 0).any():
+                    raise KeyError("Observed product is missing from a block-local retriever")
+                bm_feature[where] = lexical[bm_pos]
+                dense_feature[where] = semantic[dense_pos]
             candidates = hybrid_from_scores(
                 available, block_bm25.product_ids_, lexical, block_dense.product_ids_, semantic,
                 min(int(retrieval_config["candidate_k"]), len(available)), cutoff_block=block_int,
