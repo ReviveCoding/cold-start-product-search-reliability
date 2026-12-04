@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import yaml
@@ -9,20 +10,25 @@ def _root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def test_dependency_review_workflow_blocks_high_severity_changes():
+def test_dependency_review_workflow_uses_trusted_read_only_policy():
     workflow = yaml.safe_load(
         (_root() / ".github" / "workflows" / "dependency-review.yml").read_text(
             encoding="utf-8"
         )
     )
-    assert "pull_request" in workflow[True]
+    assert set(workflow[True]) == {"pull_request"}
+    assert workflow["permissions"] == {"contents": "read"}
     steps = workflow["jobs"]["dependency-review"]["steps"]
-    action = next(step for step in steps if "dependency-review-action" in step.get("uses", ""))
-    assert action["uses"] == (
-        "actions/dependency-review-action@"
-        "a1d282b36b6f3519aa1f3fc636f609c47dddb294"
-    )
-    assert action["with"]["fail-on-severity"] == "high"
+    checkout = next(step for step in steps if step.get("uses", "").startswith("actions/checkout@"))
+    assert checkout["with"]["fetch-depth"] >= 2
+    assert checkout["with"]["persist-credentials"] is False
+    review = next(step for step in steps if step.get("env", {}).get("GH_TOKEN") == "${{ github.token }}")
+    command = review["run"]
+    assert 'git show "$base:.github/dependency_review.py" > "$reviewer"' in command
+    digest = hashlib.sha256((_root() / ".github/dependency_review.py").read_bytes()).hexdigest()
+    assert f'echo "{digest}  $reviewer" | sha256sum --check --status' in command
+    assert '-I "$reviewer" --check-service' in command
+    assert command.strip().endswith('-I "$reviewer" "$base" "$head"')
 
 
 def test_release_workflow_attests_distributions_before_upload():

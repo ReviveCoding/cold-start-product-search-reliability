@@ -128,6 +128,10 @@ def add_retrieval_features(
         dense_scores[int(qid)][dense_index[int(pid)]]
         for qid, pid in zip(result.query_id, result.product_id)
     ]
+    return add_product_context(result, products, query_map)
+
+
+def add_product_context(result, products, query_map):
     prod = products.set_index("product_id")
     result["price_log"] = np.log1p([float(prod.loc[int(pid), "price"]) for pid in result.product_id])
     result["quality"] = [float(prod.loc[int(pid), "quality"]) for pid in result.product_id]

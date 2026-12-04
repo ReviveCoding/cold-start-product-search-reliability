@@ -9,11 +9,30 @@ permissions:
 jobs:
   dependency-review:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
+          fetch-depth: 2
           persist-credentials: false
-      - name: Reject newly introduced vulnerable dependencies
-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
-        with:
-          fail-on-severity: high
+      - name: Install isolated review tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          python3 -I -m venv review-tools
+          review-tools/bin/python -I -m pip install --disable-pip-version-check --only-binary=:all: --no-deps packaging==25.0 PyYAML==6.0.3
+      - name: Review changes against public security advisories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(git rev-parse HEAD^1)
+          head=$(git rev-parse HEAD)
+          reviewer="$RUNNER_TEMP/review-tools/dependency_review.py"
+          if git cat-file -e "$base:.github/dependency_review.py"; then
+            git show "$base:.github/dependency_review.py" > "$reviewer"
+          else
+            # The first installation has no base copy. Verify the initial reviewer before executing it.
+            git show "$head:.github/dependency_review.py" > "$reviewer"
+            echo "d01b3f0024cb2a4c4a0b82127de1f80b33556eacf9972840f4f7cc5827fa92ce  $reviewer" | sha256sum --check --status
+            "$RUNNER_TEMP/review-tools/bin/python" -I "$reviewer" --check-service
+          fi
+          "$RUNNER_TEMP/review-tools/bin/python" -I "$reviewer" "$base" "$head"

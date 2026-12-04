@@ -72,3 +72,27 @@ def test_historical_retrieval_statistics_ignore_future_catalog_documents():
     assert left.bm25_score == right.bm25_score
     assert left.dense_score == right.dense_score
     pd.testing.assert_frame_equal(anchors_without, anchors_with)
+
+
+def test_one_score_per_query_and_block(monkeypatch):
+    from product_search import pipeline
+
+    counts = {"bm25": 0, "dense": 0}
+    def counted(method, key):
+        def score(self, query):
+            counts[key] += 1
+            return method(self, query)
+        return score
+
+    for cls, key in [(pipeline.BM25Retriever, "bm25"), (pipeline.DenseRetriever, "dense")]:
+        monkeypatch.setattr(cls, "score", counted(cls.score, key))
+
+    queries = pd.DataFrame({"query_id": [10, 2, 7], "query": ["wireless", "wired", "headphones"]})
+    frame = pd.DataFrame({"time_block": [3, 1, 3], "query_id": ["2", 10, 2], "product_id": [3, 1, 2]})
+    frames, anchors = _add_strict_temporal_retrieval_context(
+        {"test": frame}, queries=queries, products=_products(True),
+        retrieval_config={"bm25_k1":1.5, "bm25_b":0.75, "dense_dim":4, "candidate_k":2}, seed=42,
+    )
+    assert frames["test"]["product_id"].tolist() == [3, 1, 2]
+    assert set(anchors["query_id"]) == {2, 7, 10}
+    assert counts == {"bm25": 6, "dense": 6}
