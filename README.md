@@ -58,7 +58,7 @@ The implementation combines time-aware retrieval, semantic ranking, calibrated b
 - sanitized public model manifest endpoint;
 - process-isolated pipeline and 25-shard test runner;
 - deterministic source ZIP, enhanced ZIP, wheel, and normalized sdist builds;
-- GitHub dependency review, full-SHA action pinning, Dependabot, and artifact-attestation workflow configuration.
+- PR dependency review using the public GitHub Advisory Database, full-SHA action pinning, Dependabot, and artifact-attestation workflow configuration.
 
 ## Validated smoke evidence
 
@@ -227,6 +227,12 @@ The workflows configure:
 - release-tag to package-version validation;
 - wheel, sdist, and checksum build provenance attestations;
 - release upload without overwriting existing assets.
+
+The read-only dependency check compares the PR merge result with its base. It reads Python project requirements, extras, build requirements, pip requirement and constraint files (including local includes), and remote action references in workflows or composite actions. It checks dependencies declared in these files, including explicitly recorded transitive pins. Environment markers from every platform are included. The project uses the pins in `constraints/validated.txt` through `requirements.txt`.
+
+Changed selections fail when a published version they permit matches a reviewed high or critical advisory. An unpinned range therefore includes older matching releases. For actions with a relevant advisory, the check resolves the full commit SHA to upstream release tags. A changed unsupported manifest, unresolved selection, or unavailable advisory service fails the check. Source-only changes require no advisory lookup.
+
+The first installation verifies the reviewer's SHA-256 and checks a known affected and fixed PyYAML pair against the live service. Subsequent runs use the reviewer from the base commit. The review reads Git objects and public package metadata without installing the project's dependencies.
 
 Hosted Actions and attestations require an actual GitHub push/release and are not claimed as locally executed evidence.
 
