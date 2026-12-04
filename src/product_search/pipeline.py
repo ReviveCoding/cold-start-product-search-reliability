@@ -125,7 +125,7 @@ def _add_strict_temporal_retrieval_context(
             available
         )
         query_map = queries.set_index("query_id")["query"].to_dict()
-        positions = block_rows.groupby("query_id", sort=False).indices
+        positions = block_rows.groupby(block_rows.query_id.map(int), sort=False).indices
         product_ids = block_rows.product_id.to_numpy(dtype=int)
         bm_index = pd.Index(block_bm25.product_ids_)
         dense_index = pd.Index(block_dense.product_ids_)

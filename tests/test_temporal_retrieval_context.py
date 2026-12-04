@@ -88,7 +88,7 @@ def test_one_score_per_query_and_block(monkeypatch):
         monkeypatch.setattr(cls, "score", counted(cls.score, key))
 
     queries = pd.DataFrame({"query_id": [10, 2, 7], "query": ["wireless", "wired", "headphones"]})
-    frame = pd.DataFrame({"time_block": [3, 1, 3], "query_id": [2, 10, 2], "product_id": [3, 1, 2]})
+    frame = pd.DataFrame({"time_block": [3, 1, 3], "query_id": ["2", 10, 2], "product_id": [3, 1, 2]})
     frames, anchors = _add_strict_temporal_retrieval_context(
         {"test": frame}, queries=queries, products=_products(True),
         retrieval_config={"bm25_k1":1.5, "bm25_b":0.75, "dense_dim":4, "candidate_k":2}, seed=42,
