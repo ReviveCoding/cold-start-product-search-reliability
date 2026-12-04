@@ -13,7 +13,7 @@ from .data.synthetic import generate_synthetic_bundle
 from .evaluation.metrics import ndcg_at_k, prediction_metrics, ranking_report
 from .features import (
     BEHAVIOR_COLUMNS,
-    add_retrieval_features,
+    add_product_context,
     build_temporal_behavior_features,
     build_temporal_product_behavior_reference,
 )
@@ -23,7 +23,7 @@ from .ranking.behavior import TemporalCalibratedBehaviorModel
 from .ranking.lambdamart import LambdaMARTRanker
 from .retrieval.bm25 import BM25Retriever
 from .retrieval.dense import DenseRetriever
-from .retrieval.hybrid import build_query_anchor_map
+from .retrieval.hybrid import hybrid_from_scores
 from .substitutes.qrsbt import QRSBT, QRSBTConfig
 
 
@@ -124,23 +124,34 @@ def _add_strict_temporal_retrieval_context(
         block_dense = DenseRetriever(dimension=int(retrieval_config["dense_dim"]), seed=seed).fit(
             available
         )
-        enriched_parts.append(
-            add_retrieval_features(
-                block_rows,
-                queries,
-                available,
-                block_bm25,
-                block_dense,
+        query_map = queries.set_index("query_id")["query"].to_dict()
+        positions = block_rows.groupby("query_id", sort=False).indices
+        product_ids = block_rows.product_id.to_numpy(dtype=int)
+        bm_index = pd.Index(block_bm25.product_ids_)
+        dense_index = pd.Index(block_dense.product_ids_)
+        bm_feature = np.empty(len(block_rows), dtype=float)
+        dense_feature = np.empty(len(block_rows), dtype=float)
+        anchors = {}
+        missing_queries = set(positions).difference(query_map)
+        if missing_queries:
+            raise KeyError(next(iter(missing_queries)))
+        for query_id, query in query_map.items():
+            lexical = block_bm25.score(str(query))
+            semantic = block_dense.score(str(query))
+            where = positions.get(query_id)
+            if where is not None:
+                ids = product_ids[where]
+                bm_feature[where] = lexical[bm_index.get_indexer(ids)]
+                dense_feature[where] = semantic[dense_index.get_indexer(ids)]
+            candidates = hybrid_from_scores(
+                available, block_bm25.product_ids_, lexical, block_dense.product_ids_, semantic,
+                min(int(retrieval_config["candidate_k"]), len(available)), cutoff_block=block_int,
             )
-        )
-        anchors = build_query_anchor_map(
-            queries,
-            products=available,
-            bm25=block_bm25,
-            dense=block_dense,
-            candidate_k=min(int(retrieval_config["candidate_k"]), len(available)),
-            cutoff_block=block_int,
-        )
+            if candidates.empty:
+                raise RuntimeError(f"No available anchor candidate for query_id={int(query_id)}")
+            anchors[int(query_id)] = int(candidates.iloc[0].product_id)
+        result = block_rows.assign(bm25_score=bm_feature, dense_score=dense_feature)
+        enriched_parts.append(add_product_context(result, available, query_map))
         anchor_rows.extend(
             {
                 "time_block": block_int,
