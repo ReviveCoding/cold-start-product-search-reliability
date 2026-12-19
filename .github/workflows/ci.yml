@@ -114,17 +114,22 @@ jobs:
 
           container_name="cold-start-product-search-ci"
 
-          docker run --detach --rm             --name "$container_name"             -p 127.0.0.1:8000:8000             cold-start-product-search:ci
+          docker run --detach --name "$container_name" \
+            -p 127.0.0.1:8000:8000 cold-start-product-search:ci
 
           cleanup() {
             docker logs "$container_name" || true
-            docker stop "$container_name" || true
+            docker rm --force "$container_name" || true
           }
-
           trap cleanup EXIT
 
           for attempt in $(seq 1 30); do
-            if curl --fail --silent --show-error               http://127.0.0.1:8000/ready > /tmp/ready.json; then
+            if [ "$(docker inspect --format '{{.State.Running}}' "$container_name")" != true ]; then
+              echo "Serving process exited before readiness" >&2
+              exit 1
+            fi
+            if curl --fail --silent --show-error --max-time 2 \
+              http://127.0.0.1:8000/ready > /tmp/ready.json; then
               cat /tmp/ready.json
               exit 0
             fi
