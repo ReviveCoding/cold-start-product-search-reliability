@@ -47,5 +47,6 @@ class DenseRetriever:
 
     def search(self, query: str, k: int = 20) -> pd.DataFrame:
         scores = self.score(query)
-        order = np.argsort(-scores)[:k]
+        # Product-ID tie break prevents near-equal BLAS results from changing retrieval.
+        order = np.lexsort((self.product_ids_.astype(int), -np.round(scores, 12)))[:k]
         return pd.DataFrame({"product_id": self.product_ids_[order], "dense_score": scores[order]})

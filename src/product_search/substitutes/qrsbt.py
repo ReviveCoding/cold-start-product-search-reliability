@@ -203,6 +203,9 @@ class QRSBT:
                 similarities = category_vectors[start:stop] @ category_vectors.T
                 for local_row, global_row in enumerate(range(start, stop)):
                     similarities[local_row, global_row] = -np.inf
+                    # Canonicalize sub-picounit BLAS noise before neighbor ranking.
+                    # Keep original similarities for downstream transfer weights.
+                    stable_similarities = np.round(similarities[local_row], decimals=12)
                     keep = min(pool_size, len(category_ids) - 1)
                     if keep <= 0:
                         selected = np.array([], dtype=int)
@@ -210,14 +213,14 @@ class QRSBT:
                         selected = np.lexsort(
                             (
                                 category_ids,
-                                -similarities[local_row],
+                                -stable_similarities,
                             )
                         )[:keep]
                         selected = selected[
                             np.lexsort(
                                 (
                                     category_ids[selected],
-                                    -similarities[local_row, selected],
+                                    -stable_similarities[selected],
                                 )
                             )
                         ]
