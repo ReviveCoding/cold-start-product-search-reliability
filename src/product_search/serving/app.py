@@ -428,19 +428,28 @@ class SearchService:
                 model_version=self.model_version,
             )
 
+    def _bm25_availability(self, ids: np.ndarray) -> np.ndarray:
+        available = self.products.launch_block.astype(int).to_numpy() <= self.cutoff_block
+        catalog_ids = self.products.product_id.astype(int).to_numpy()
+        availability = dict(zip(catalog_ids, available, strict=True))
+        return np.fromiter(
+            (bool(availability.get(int(pid), False)) for pid in ids),
+            dtype=bool,
+            count=len(ids),
+        )
+
     def _bm25_retrieval(self, query: str, k: int) -> pd.DataFrame:
         scores = np.asarray(self.bm25.score(query), dtype=float)
         ids = np.asarray(self.bm25.product_ids_, dtype=int)
         if len(scores) != len(ids):
             raise RuntimeError("BM25 fallback score and product-ID lengths differ")
-        available = self.products.launch_block.astype(int).to_numpy() <= self.cutoff_block
-        catalog_ids = self.products.product_id.astype(int).to_numpy()
-        availability = dict(zip(catalog_ids, available, strict=True))
-        valid = np.fromiter(
-            (bool(availability.get(int(pid), False)) for pid in ids),
-            dtype=bool,
-            count=len(ids),
-        )
+        cached = getattr(self, "_bm25_availability_cache", None)
+        if (cached is None or cached[0] is not self.products
+                or cached[1] is not self.bm25.product_ids_ or cached[2] != self.cutoff_block):
+            valid = self._bm25_availability(ids)
+            self._bm25_availability_cache = (self.products, self.bm25.product_ids_, self.cutoff_block, valid)
+        else:
+            valid = cached[3]
         order = np.argsort(np.where(valid, -scores, np.inf), kind="stable")
         order = [int(pos) for pos in order if valid[pos]][:k]
         frame = pd.DataFrame(
