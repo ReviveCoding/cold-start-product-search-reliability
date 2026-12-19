@@ -175,10 +175,19 @@ def main() -> None:
     if any("project9_v050_work" in str(value) for value in advanced_argv):
         raise SystemExit("Advanced challenger command contains a checkout-specific path")
     release = json.loads((output / "release_decision.json").read_text(encoding="utf-8"))
-    if release["status"] == "HOLD":
-        raise SystemExit(f"Smoke release is HOLD: {release['failed_gates']}")
     if release["status"] != manifest["release_status"]:
         raise SystemExit("Release status differs between decision and manifest")
+    if release["status"] == "HOLD":
+        failures = release["failed_gates"]
+        print(json.dumps({
+            "release_status": "HOLD",
+            "failed_gates": failures,
+            "model_fingerprint": fingerprint,
+            "serving_code_sha256": serving_code_hash,
+            "release_thresholds": cfg.get("release", {}),
+            "evidence": ["release_decision.json", "dynamic_summary.json", "metrics.json"],
+        }, sort_keys=True), file=sys.stderr)
+        raise SystemExit(f"Smoke release is HOLD: {failures}")
     serving_benchmark = json.loads((output / "serving_benchmark.json").read_text(encoding="utf-8"))
     if serving_benchmark["fallbacks"] != 0 or not serving_benchmark["result_contract_pass"]:
         raise SystemExit("Serving benchmark failed its result or fallback contract")

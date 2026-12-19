@@ -60,7 +60,13 @@ The implementation combines time-aware retrieval, semantic ranking, calibrated b
 - deterministic source ZIP, enhanced ZIP, wheel, and normalized sdist builds;
 - PR dependency review using the public GitHub Advisory Database, full-SHA action pinning, Dependabot, and artifact-attestation workflow configuration.
 
-## Validated smoke evidence
+## Smoke qualification history
+
+The [clean-checkout run](https://github.com/ReviveCoding/cold-start-product-search-reliability/actions/runs/47450722763) returned `HOLD` on `dynamic_p10_replication_utility` and `policy_sensitivity`. The results below describe the earlier Windows qualification. They do not authorize the current build.
+
+When the smoke profile returns `HOLD`, inspect `release_decision.json`, `dynamic_summary.json` and `metrics.json` in the uploaded smoke artifacts. Compare the model fingerprint and thresholds for the same configuration before attempting release. The smoke and serving checks continue to reject a held release.
+
+### Archived Windows run
 
 ![Frozen qualification evidence snapshot](docs/figures/frozen_evidence_snapshot.svg)
 
