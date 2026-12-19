@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-import product_search.evaluation.sensitivity as sensitivity
+from product_search.evaluation import sensitivity
 
 
 def _config() -> dict:
@@ -108,3 +108,22 @@ def test_policy_sensitivity_rejects_inconsistent_finalists(monkeypatch):
             boosts=(0.015,),
             dynamic_finalists=(0.012,),
         )
+
+
+def test_markdown_distinguishes_adjacent_boosts_and_identifies_selected_policy():
+    boosts = (0.0125, 0.01275, 0.013, 0.01325)
+    frame = pd.DataFrame(
+        {
+            "max_boost": boosts,
+            "cold_ndcg_delta": 0.006,
+            "warm_ndcg_delta": 0.0,
+            "cold_relevant_exposure_delta": 0.001,
+            "mean_scenario_replication_utility_delta": 1.0,
+            "worst_scenario_utility_delta": 0.5,
+            "p10_scenario_replication_utility_delta": -0.46,
+        }
+    )
+    markdown = sensitivity.sensitivity_markdown(frame, selected=0.01275)
+    rows = [line.split("|") for line in markdown.splitlines() if line.startswith("| 0.")]
+    assert [float(row[1]) for row in rows] == list(boosts)
+    assert [float(row[1]) for row in rows if row[-2].strip() == "yes"] == [0.01275]

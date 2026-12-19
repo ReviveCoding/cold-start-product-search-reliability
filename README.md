@@ -34,7 +34,7 @@ The implementation combines time-aware retrieval, semantic ranking, calibrated b
 - PyTorch DCN challenger with CUDA/AMP support;
 - overall, cold, and warm NDCG, exposure, Brier, ECE, log loss, and paired bootstrap intervals;
 - DM, IPS, SNIPS, clipped IPS, and Doubly Robust OPE;
-- 5 deterministic common-random-number replications across 3 behavior scenarios.
+- 30 paired replications per behavior scenario in the [smoke profile](configs/smoke.yaml), with common random numbers across policies.
 
 ### Reliability specialty
 
@@ -62,9 +62,26 @@ The implementation combines time-aware retrieval, semantic ranking, calibrated b
 
 ## Smoke qualification history
 
-The [clean-checkout run](https://github.com/ReviveCoding/cold-start-product-search-reliability/actions/runs/47450722763) returned `HOLD` on `dynamic_p10_replication_utility` and `policy_sensitivity`. The results below describe the earlier Windows qualification. They do not authorize the current build.
+Both the [clean-checkout run](https://github.com/ReviveCoding/cold-start-product-search-reliability/actions/runs/47450722763) and the [PR 34 rerun](https://github.com/ReviveCoding/cold-start-product-search-reliability/actions/runs/50547649892) returned `HOLD`. The rerun used seed 42 and `max_boost=0.01275` on synthetic data.
+
+| Runner | Negative utility deltas out of 90 pairs | Utility delta p10 (minimum 0) | Dynamic irrelevant exposure change (maximum 0) |
+|---|---:|---:|---:|
+| Windows, Python 3.11 and 3.13 (each) | 10 | -0.46 | -0.0333 |
+| Ubuntu, Python 3.11 | 16 | -3.28 | +5.1667 |
+
+To reproduce the p10 from each run's `dynamic_daily.csv`, sum utility over ten days by scenario, replication and policy. Subtract the baseline from the gated policy within each pair and take the linearly interpolated 10th percentile across all 90 differences. The negative p10 also failed the selected policy's sensitivity check. The [container log](https://github.com/ReviveCoding/cold-start-product-search-reliability/actions/runs/50547649892/job/155970665863) confirms that the service refused to start with a held release.
 
 When the smoke profile returns `HOLD`, inspect `release_decision.json`, `dynamic_summary.json` and `metrics.json` in the uploaded smoke artifacts. Compare the model fingerprint and thresholds for the same configuration before attempting release. The smoke and serving checks continue to reject a held release.
+
+### Check the archived Windows controller
+
+From the repository root, use PowerShell 7 to check the controller without starting a workload. The archived preflight defaults to an older controller on the original machine. Select the tracked revision explicitly.
+
+```powershell
+pwsh -NoProfile -File .\Amazon09_verify_controller_preflight_v14.ps1 -ControllerPath .\Amazon09_run_controller_verified_v18.ps1 -RepoRoot .
+```
+
+This checks the script syntax and 30 static conditions. The [recorded hashes](evidence/windows-local-p11-cli-sync-v1/controller_identity.json) apply to the committed LF files. Windows checkout conversion to CRLF changes the file hashes. A preflight pass does not authorize a release.
 
 ### Archived Windows run
 

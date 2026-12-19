@@ -161,13 +161,13 @@ def evaluate_policy_sensitivity(
 
 def sensitivity_markdown(frame: pd.DataFrame, selected: float) -> str:
     def number(value: float, *, digits: int = 6) -> str:
-        return "—" if not np.isfinite(value) else f"{value:+.{digits}f}"
+        return "N/A" if not np.isfinite(value) else f"{value:+.{digits}f}"
 
     lines = [
         "# Q-RSBT Policy Sensitivity",
         "",
         "The static sweep changes only the bounded `max_boost` policy parameter. Full",
-        "release-scale dynamic simulation is limited to Pareto finalists. Every candidate",
+        "release-scale dynamic simulation is limited to the configured finalists. Every candidate",
         "uses the same frozen candidate evidence and deterministic random seeds.",
         "",
         "| max_boost | cold NDCG delta | warm NDCG delta | cold exposure delta | mean utility delta | worst utility delta | p10 utility delta | selected |",
@@ -176,7 +176,7 @@ def sensitivity_markdown(frame: pd.DataFrame, selected: float) -> str:
     for row in frame.itertuples(index=False):
         lines.append(
             "| "
-            f"{row.max_boost:.3f} | {number(row.cold_ndcg_delta)} | "
+            f"{row.max_boost} | {number(row.cold_ndcg_delta)} | "
             f"{number(row.warm_ndcg_delta)} | "
             f"{number(row.cold_relevant_exposure_delta)} | "
             f"{number(row.mean_scenario_replication_utility_delta, digits=2)} | "
@@ -187,8 +187,7 @@ def sensitivity_markdown(frame: pd.DataFrame, selected: float) -> str:
     lines.extend(
         [
             "",
-            "A dash means the setting was statically dominated and was not sent through the",
-            "expensive full dynamic replay.",
+            "N/A indicates a missing or nonfinite metric. Only finalists have dynamic results.",
             "",
         ]
     )
