@@ -16,3 +16,20 @@
 *.zip -text
 *.gz -text
 *.7z -text
+
+# Restore the exact checkout bytes recorded by the immutable V5 manifest.
+evidence/v5/SOURCE_FILE_MANIFEST.csv text eol=crlf
+evidence/v5/input_snapshots/**/behavior_features.json text eol=crlf
+evidence/v5/input_snapshots/**/lambdamart_metadata.json text eol=crlf
+evidence/v5/input_snapshots/**/metrics.json text eol=crlf
+evidence/v5/input_snapshots/**/model_stage_metadata.json text eol=crlf
+evidence/v5/runs/**/*.json text eol=crlf
+evidence/v5/runs/**/*.md text eol=crlf
+evidence/v5/runs/**/*.yaml text eol=crlf
+evidence/v5/runs/**/*.csv text eol=crlf
+evidence/v5/runs/v5d_completion_integrity/verify_v5d_completion_and_corpus_integrity.py text eol=crlf
+evidence/v5/runs/v5d_final_training_action_effect_corpus/run_v5d_final_training_action_effect_corpus.before-ast-span-repair.py text eol=crlf
+evidence/v5/runs/v5d_final_training_action_effect_corpus/run_v5d_final_training_action_effect_corpus.py text eol=crlf
+evidence/v5/runs/v5g1_preaction_state_recovery/recover_v5d_preaction_runtime_state.py text eol=crlf
+evidence/v5/runs/v5g1_rank_contract_diagnostic/diagnose_v5d_base_rank_semantics.py text eol=crlf
+evidence/v5/runs/v5h_rich_preaction_multihead_viability/run_v5h_rich_preaction_multihead_viability.py text eol=crlf

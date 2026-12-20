@@ -3,6 +3,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..ranking.context import _tokens
+
 
 def _percentile(values: np.ndarray) -> np.ndarray:
     """Deterministic percentile ranks with average ties."""
@@ -26,17 +28,81 @@ def hybrid_retrieve(
     cutoff_block: int | None = None,
     lexical_weight: float = 0.45,
     dense_weight: float = 0.55,
+    catalog_expansion: bool = False,
 ) -> pd.DataFrame:
-    """Return a product-ID-safe union of lexical and dense candidates.
+    """Retrieve lexical and dense candidates, optionally extending the original list.
 
     The function is shared by offline candidate generation, query-anchor construction, and serving,
     preventing silent differences in availability filters, tie-breaking, or score normalization.
     """
     validate_hybrid_settings(candidate_k, lexical_weight, dense_weight)
-    return hybrid_from_scores(
-        products, bm25.product_ids_, bm25.score(query), dense.product_ids_, dense.score(query),
+    lexical = bm25.score(query)
+    semantic = dense.score(query)
+    primary = hybrid_from_scores(
+        products, bm25.product_ids_, lexical, dense.product_ids_, semantic,
         candidate_k, cutoff_block=cutoff_block, lexical_weight=lexical_weight, dense_weight=dense_weight,
     )
+    if not catalog_expansion or primary.empty:
+        return primary
+    return _expand_catalog(
+        query, products, primary, candidate_k, cutoff_block,
+        dict(zip(map(int, bm25.product_ids_), lexical, strict=True)),
+        dict(zip(map(int, dense.product_ids_), semantic, strict=True)),
+    )
+
+
+def _expand_catalog(
+    query: str,
+    products: pd.DataFrame,
+    primary: pd.DataFrame,
+    limit: int,
+    cutoff: int | None,
+    lexical: dict[int, float],
+    semantic: dict[int, float],
+) -> pd.DataFrame:
+    """Append category matches without changing the hybrid scores or the query anchor."""
+    fields = ["category", "attribute", "brand", "model"]
+    tokens = _tokens(query)
+    if not tokens or not set(fields).issubset(products):
+        return primary
+    available = products if cutoff is None else products[products.launch_block.astype(int) <= cutoff]
+    # Resolve model names only after filtering. A future listing must never supply a
+    # category hint or make a presently unique reference ambiguous.
+    catalog = {
+        int(pid): tuple(map(_tokens, values))
+        for pid, *values in available[["product_id", *fields]].itertuples(index=False, name=None)
+    }
+    resolved = [
+        (category, attribute)
+        for category, attribute, brand, model in catalog.values()
+        if brand and model and brand <= tokens and model <= tokens
+    ]
+    category_hint, attribute_hint = resolved[0] if len(resolved) == 1 else (None, None)
+    seen = set(primary.product_id)
+    extra = []
+    for pid, (category, attribute, brand, model) in catalog.items():
+        if pid in seen or not category or not (category <= tokens or category == category_hint):
+            continue
+        if pid not in lexical or pid not in semantic:
+            continue
+        attr_match = bool(attribute) and (
+            attribute <= tokens or (category == category_hint and attribute == attribute_hint)
+        )
+        model_match = bool(model) and model <= tokens
+        brand_match = bool(brand) and brand <= tokens
+        extra.append((not attr_match, not model_match, not brand_match, -lexical[pid], -semantic[pid], pid))
+    if not extra:
+        return primary
+    ids = [row[-1] for row in sorted(extra)[:limit]]
+    # Preserve the original order even when a consumer sorts by retrieval score.
+    tail = pd.DataFrame({
+        "product_id": ids,
+        "bm25_score": [float(lexical[pid]) for pid in ids],
+        "dense_score": [float(semantic[pid]) for pid in ids],
+        "candidate_source": "catalog",
+        "retrieval_score": primary.retrieval_score.min() * np.arange(len(ids), 0, -1) / (len(ids) + 1),
+    })
+    return pd.concat([primary, tail], ignore_index=True)
 
 
 def hybrid_from_scores(
