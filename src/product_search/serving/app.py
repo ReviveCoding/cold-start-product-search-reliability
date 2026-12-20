@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from product_search.pipeline import BASE_RANK_FEATURES, BEHAVIOR_FEATURES
 from product_search.policy.gate import GateConfig, apply_coverage_overreach_gate
+from product_search.ranking.context import with_rank_context
 from product_search.ranking.lambdamart import LambdaMARTRanker
 from product_search.retrieval.hybrid import hybrid_retrieve
 from product_search.provenance import (
@@ -513,6 +514,7 @@ class SearchService:
         frame["logging_propensity"] = 1.0
         frame["price_log"] = np.log1p(frame.price.astype(float))
         frame = self.qrsbt.transfer(frame, prepared_reference=self.prepared_behavior_reference)
+        frame = with_rank_context(frame, self.products)
         _require_features(frame, BASE_RANK_FEATURES, "semantic ranker")
         frame["semantic_rank_score"] = self.lambdamart.predict(frame)
         _require_features(frame, BEHAVIOR_FEATURES, "behavior ranker")

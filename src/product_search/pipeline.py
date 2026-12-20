@@ -20,6 +20,7 @@ from .features import (
 from .policy.gate import GateConfig, apply_coverage_overreach_gate
 from .provenance import atomic_joblib_dump, atomic_write_csv, atomic_write_json
 from .ranking.behavior import TemporalCalibratedBehaviorModel
+from .ranking.context import CONTEXT_FEATURES, with_rank_context
 from .ranking.lambdamart import LambdaMARTRanker
 from .retrieval.bm25 import BM25Retriever
 from .retrieval.dense import DenseRetriever
@@ -27,7 +28,7 @@ from .retrieval.hybrid import hybrid_from_scores
 from .substitutes.qrsbt import QRSBT, QRSBTConfig
 
 
-BASE_RANK_FEATURES = [
+_SHARED_FEATURES = [
     "bm25_score",
     "dense_score",
     "price_log",
@@ -37,8 +38,9 @@ BASE_RANK_FEATURES = [
     "sparse_history",
 ]
 
+BASE_RANK_FEATURES = _SHARED_FEATURES + CONTEXT_FEATURES
 BEHAVIOR_FEATURES = (
-    BASE_RANK_FEATURES
+    _SHARED_FEATURES
     + BEHAVIOR_COLUMNS[:-3]
     + [
         "semantic_rank_score",
@@ -346,6 +348,10 @@ def run_model_stage(config: ProjectConfig) -> dict:
     stage("qrsbt_relation_model_and_transfer")
 
     rank_cfg = raw["ranking"]
+    train = with_rank_context(train, release_products)
+    validation = with_rank_context(validation, release_products)
+    logged_test = with_rank_context(logged_test, release_products)
+    future_audit = with_rank_context(future_audit, release_products)
     semantic_train = train[train["relevance"].notna()].copy()
     if semantic_train.empty or semantic_train["query_id"].nunique() < 2:
         raise RuntimeError(
@@ -385,6 +391,7 @@ def run_model_stage(config: ProjectConfig) -> dict:
     serving_reference = behavior_snapshot.copy()
     serving_reference["time_block"] = test_block
     candidates = qrsbt.transfer(candidates, behavior_reference=serving_reference)
+    candidates = with_rank_context(candidates, release_products)
     candidates["semantic_rank_score"] = lambdamart.predict(candidates)
     candidates["behavior_score"] = behavior_model.predict_proba(candidates)[:, 1]
     candidates = apply_coverage_overreach_gate(candidates, gate_config)
