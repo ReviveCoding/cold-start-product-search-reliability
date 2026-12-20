@@ -10,11 +10,21 @@ import numpy as np
 import pandas as pd
 from xgboost import XGBRanker
 
+from ..config import DEFAULT_XGB_SAMPLING_PROFILE, XGB_SAMPLING_RATES
+
 
 @dataclass
 class LambdaMARTRanker:
     n_estimators: int = 50
     seed: int = 42
+    sampling_profile: str = DEFAULT_XGB_SAMPLING_PROFILE
+
+    def _sampling_params(self) -> dict[str, float]:
+        profile = self.sampling_profile
+        if not isinstance(profile, str) or profile not in XGB_SAMPLING_RATES:
+            raise ValueError("Unknown LambdaMART sampling profile")
+        rate = XGB_SAMPLING_RATES[profile]
+        return {"subsample": rate, "colsample_bytree": rate}
 
     def fit(self, frame: pd.DataFrame, features: list[str], label: str = "relevance") -> "LambdaMARTRanker":
         ordered = frame.sort_values(["query_id", "product_id"]).copy()
@@ -25,13 +35,13 @@ class LambdaMARTRanker:
             n_estimators=self.n_estimators,
             max_depth=4,
             learning_rate=0.08,
-            subsample=0.9,
-            colsample_bytree=0.9,
+            **self._sampling_params(),
             random_state=self.seed,
             n_jobs=1,
             tree_method="hist",
         )
         self.model_.fit(ordered[features], ordered[label], group=groups, verbose=False)
+        self.sampling_profile_ = self.sampling_profile
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
@@ -43,6 +53,8 @@ class LambdaMARTRanker:
         XGBoost guarantees backward compatibility for saved models, but not for Python memory
         snapshots.  Feature order and wrapper metadata are stored separately as plain JSON.
         """
+        if self.sampling_profile != self.sampling_profile_:
+            raise RuntimeError("Sampling profile changed after fit")
         model_path = Path(model_path)
         metadata_path = Path(metadata_path)
         model_path.parent.mkdir(parents=True, exist_ok=True)
@@ -65,6 +77,8 @@ class LambdaMARTRanker:
             "features": list(self.features_),
             "n_estimators": int(self.n_estimators),
             "seed": int(self.seed),
+            "sampling_profile": self.sampling_profile,
+            **self._sampling_params(),
         }
         temp_metadata = metadata_path.with_name(f".{metadata_path.name}.tmp")
         temp_metadata.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
@@ -82,8 +96,20 @@ class LambdaMARTRanker:
         instance = cls(
             n_estimators=int(metadata.get("n_estimators", 0)),
             seed=int(metadata.get("seed", 0)),
+            sampling_profile=metadata.get("sampling_profile", "legacy-v1"),
         )
+        # Before profiles were recorded, this wrapper used 0.9 for both rates.
+        rates = instance._sampling_params()
+        if {"sampling_profile", *rates}.intersection(metadata) and (
+            "sampling_profile" not in metadata
+            or any(
+                isinstance(metadata.get(key), bool) or metadata.get(key) != value
+                for key, value in rates.items()
+            )
+        ):
+            raise RuntimeError("Inconsistent LambdaMART sampling metadata")
         instance.features_ = list(metadata["features"])
         instance.model_ = XGBRanker()
         instance.model_.load_model(model_path)
+        instance.sampling_profile_ = instance.sampling_profile
         return instance

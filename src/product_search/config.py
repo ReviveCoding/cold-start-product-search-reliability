@@ -7,6 +7,10 @@ from typing import Any
 import yaml
 
 
+# The v1 CPU sampler depends on the native C++ distribution and shuffle.
+# v2 uses every row and column on every platform. Both keep the same seed.
+DEFAULT_XGB_SAMPLING_PROFILE = "full-v2"
+XGB_SAMPLING_RATES = {"legacy-v1": 0.9, DEFAULT_XGB_SAMPLING_PROFILE: 1.0}
 _REQUIRED_SECTIONS = ("retrieval", "ranking", "qrsbt", "simulation", "release")
 _CONFIG_SCHEMA_VERSION = "6.0"
 _TOP_LEVEL_KEYS = {
@@ -30,6 +34,7 @@ _SECTION_KEYS = {
     "retrieval": {"bm25_k1", "bm25_b", "dense_dim", "candidate_k", "final_k"},
     "ranking": {
         "xgb_estimators",
+        "xgb_sampling_profile",
         "dcn_epochs",
         "dcn_batch_size",
         "learning_rate",
@@ -59,6 +64,10 @@ class ProjectConfig:
     @property
     def seed(self) -> int:
         return int(self.raw.get("seed", 42))
+
+    @property
+    def xgb_sampling_profile(self) -> str:
+        return self.raw["ranking"].get("xgb_sampling_profile", DEFAULT_XGB_SAMPLING_PROFILE)
 
     @property
     def mode(self) -> str:
@@ -202,6 +211,9 @@ def validate_config(raw: dict[str, Any]) -> None:
 
     ranking = raw["ranking"]
     _reject_unknown(ranking, _SECTION_KEYS["ranking"], section="ranking")
+    profile = ranking.get("xgb_sampling_profile", DEFAULT_XGB_SAMPLING_PROFILE)
+    if not isinstance(profile, str) or profile not in XGB_SAMPLING_RATES:
+        raise ValueError("ranking.xgb_sampling_profile must be legacy-v1 or full-v2")
     _require_integer(ranking, "xgb_estimators", low=1)
     _require_integer(ranking, "dcn_epochs", low=1)
     _require_integer(ranking, "dcn_batch_size", low=1)

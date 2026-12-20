@@ -13,6 +13,18 @@ def _raw():
 def test_smoke_config_is_valid():
     config = load_config("configs/smoke.yaml")
     assert config.mode == "smoke"
+    assert config.xgb_sampling_profile == "full-v2"
+
+
+def test_legacy_xgb_profile_is_explicit(tmp_path):
+    raw = _raw()
+    raw["ranking"]["xgb_sampling_profile"] = "legacy-v1"
+    path = tmp_path / "legacy.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    assert load_config(path).xgb_sampling_profile == "legacy-v1"
+    raw["ranking"]["xgb_sampling_profile"] = "auto"
+    with pytest.raises(ValueError, match="xgb_sampling_profile"):
+        validate_config(raw)
 
 
 def test_config_rejects_insufficient_temporal_blocks():

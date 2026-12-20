@@ -351,9 +351,11 @@ def run_model_stage(config: ProjectConfig) -> dict:
         raise RuntimeError(
             "Semantic ranker training requires judged rows from at least two queries"
         )
-    lambdamart = LambdaMARTRanker(int(rank_cfg["xgb_estimators"]), config.seed).fit(
-        semantic_train, BASE_RANK_FEATURES, label="relevance"
-    )
+    lambdamart = LambdaMARTRanker(
+        int(rank_cfg["xgb_estimators"]),
+        config.seed,
+        sampling_profile=config.xgb_sampling_profile,
+    ).fit(semantic_train, BASE_RANK_FEATURES, label="relevance")
     for frame in (train, validation, logged_test, future_audit):
         frame["semantic_rank_score"] = lambdamart.predict(frame)
     stage("semantic_ranker")
@@ -427,6 +429,7 @@ def run_model_stage(config: ProjectConfig) -> dict:
         "future_audit_rows": int(len(future_audit)),
         "candidate_rows": int(len(candidates)),
         "behavior_champion": "temporally_calibrated_logistic",
+        "xgb_sampling_profile": lambdamart.sampling_profile,
         "validation_block": validation_block,
         "test_block": test_block,
         "future_audit_block": future_audit_block,

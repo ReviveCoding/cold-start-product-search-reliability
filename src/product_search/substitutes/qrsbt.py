@@ -127,7 +127,10 @@ class QRSBT:
                 (
                     "model",
                     LogisticRegression(
-                        max_iter=1200,
+                        # Small BLAS differences can stop L-BFGS at distinct points at
+                        # the default 1e-4 tolerance. Solve the same objective more closely.
+                        tol=1e-8,
+                        max_iter=2400,
                         class_weight="balanced",
                         random_state=self.config.seed,
                         solver="lbfgs",
