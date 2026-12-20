@@ -10,14 +10,19 @@ from product_search.substitutes.qrsbt import QRSBT, QRSBTConfig
 
 
 @pytest.fixture(scope="module")
-def transferred():
-    bundle = generate_synthetic_bundle(
+def relation_bundle():
+    return generate_synthetic_bundle(
         n_products=100,
         n_queries=16,
         n_users=30,
         n_time_blocks=5,
         impressions_per_query_time=10,
     )
+
+
+@pytest.fixture(scope="module")
+def transferred(relation_bundle):
+    bundle = relation_bundle
     behavior = build_temporal_behavior_features(bundle.interactions, bundle.products).merge(
         bundle.relevance, on=["query_id", "product_id"], how="left"
     )
@@ -28,6 +33,25 @@ def transferred():
         bundle.products, bundle.queries, bundle.relevance, dense.embeddings_, dense.product_ids_
     )
     return model, behavior, model.transfer(behavior)
+
+
+def test_relation_classifier_is_stationary(transferred, relation_bundle):
+    # Check the balanced multinomial objective directly. An iteration count alone can
+    # match across platforms even when predictions diverge at the default tolerance.
+    model, _, _ = transferred
+    pipeline = model.relation_model_
+    classifier = pipeline.named_steps["model"]
+    rows = relation_bundle.relevance
+    x = pipeline.named_steps["scale"].transform(model._relation_features_for_rows(rows))
+    target = rows.relation.astype(str).to_numpy()[:, None] == classifier.classes_
+    counts = target.sum(axis=0)
+    weights = len(rows) / (len(counts) * counts[target.argmax(axis=1)])
+    residual = (classifier.predict_proba(x) - target) * weights[:, None]
+    gradient = (residual.T @ x + classifier.coef_ / classifier.C) / weights.sum()
+    intercept_gradient = residual.sum(axis=0) / weights.sum()
+    # Allow for the independent function-value stopping rule in SciPy.
+    assert np.max(np.abs(gradient)) < 1e-6
+    assert np.max(np.abs(intercept_gradient)) < 1e-6
 
 
 def test_no_self_neighbor(transferred):
