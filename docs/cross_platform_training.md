@@ -30,3 +30,29 @@ Keep the smoke data, seed, promotion policy, evaluation procedure and all
 fresh results across runners, including the decisions and ranked outputs.
 No result from this smoke fixture constitutes independent confirmation,
 production approval or a change to frozen V5 evidence.
+
+## Temporal alignment
+
+The first full-sampling run at 5ea03a7d held the release on all three smoke
+runners. It failed the lower confidence bound for overall NDCG and the
+dynamic irrelevant-exposure limit. Those failures stay in the record.
+
+The subsequent fit fixes two mismatches in the input data.
+
+- A logged list starts over at each query and time block. In the fixture,
+  the 4,320 training rows represent 240 lists of 18. Combining them into
+  48 groups of 90 repeated 1,828 query-product pairs and compared different
+  availability windows. Full sampling now groups by query and block when
+  block identifiers are present. The legacy profile retains query grouping.
+- At the same cutoff, 352 of the 414 common query-product pairs had
+  different behavior velocity in the logged and candidate paths. Both the
+  catalog reference and the serving snapshot now use the established
+  training recurrence, 0.75 times the previous velocity plus the click,
+  for every earlier impression in the original order. No event in the
+  current block contributes. The behavior model and its calibrator use
+  the same tighter optimizer tolerance as the relation model.
+
+The training rows, temporal partitions, target labels, promotion rule,
+simulation and release limits are unchanged. The training group columns
+are recorded with the fitted ranker. For exact historical code, use its
+Git revision, including for feature reconstruction.
