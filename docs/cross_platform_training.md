@@ -56,3 +56,26 @@ The training rows, temporal partitions, target labels, promotion rule,
 simulation and release limits are unchanged. The training group columns
 are recorded with the fitted ranker. For exact historical code, use its
 Git revision, including for feature reconstruction.
+
+## Query and catalog context
+
+At f74423cb the corrected histories matched across all 414 common candidate
+and logged rows. The fixed ranker still held the release. Even allowing the
+best possible single entry in each eligible query under the boost cap gave
+at most 0.002143 cold NDCG gain, below the required 0.005. This upper bound
+uses judgments for diagnosis only.
+
+The semantic model now receives eight binary indicators. For each of
+category, attribute, brand and model, one indicates agreement with the
+block-local retrieval anchor and one indicates whether the query contains
+the field tokens. Empty fields never count as matches. Row IDs are used
+only for catalog lookup. The transform ignores judgments, clicks, target
+products and intent labels. The behavior model retains its 21 input fields.
+
+An exploratory check used the five successive pre-test blocks as forward
+validation windows. Two fixed histogram regressors predicted graded gain
+using the original inputs or the augmented inputs. The augmented version
+improved validation NDCG@10 in all five windows. This diagnostic is separate
+from the LambdaMART trial and provides no release approval. The same smoke
+fixture has informed debugging, so it cannot serve as new independent
+confirmation.
