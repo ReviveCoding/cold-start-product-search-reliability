@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from .features import build_product_behavior_snapshot
+from .ranking.context import infer_intent
 from .retrieval.hybrid import hybrid_retrieve
 
 
@@ -41,6 +42,7 @@ def build_candidate_snapshot(
         "launch_block",
     ]
     product_view = products[product_columns].copy()
+    catalog = product_view.set_index("product_id", verify_integrity=True)
     rows: list[pd.DataFrame] = []
 
     for query in queries.itertuples(index=False):
@@ -51,6 +53,7 @@ def build_candidate_snapshot(
             dense=dense,
             candidate_k=candidate_k,
             cutoff_block=cutoff_block,
+            catalog_expansion=True,
         )
         if retrieved.empty:
             continue
@@ -63,8 +66,12 @@ def build_candidate_snapshot(
         retrieved["user_id"] = -1
         retrieved["query_id"] = int(query.query_id)
         retrieved["query_text"] = str(query.query)
-        retrieved["query_intent"] = str(getattr(query, "intent", "generic"))
-        retrieved["query_category"] = str(getattr(query, "category", "unknown"))
+        # Use the same information as a new text query in the online service.
+        top = catalog.loc[anchor]
+        if int(top.launch_block) > cutoff_block:
+            raise ValueError("Query anchor unavailable at candidate cutoff")
+        retrieved["query_intent"] = infer_intent(str(query.query), top)
+        retrieved["query_category"] = str(top.category)
         retrieved["query_anchor_product_id"] = anchor
         retrieved["position"] = 0
         retrieved["clicked"] = 0

@@ -56,9 +56,18 @@ The implementation combines time-aware retrieval, semantic ranking, calibrated b
 - bounded per-worker admission control and HTTP 503 overload behavior;
 - real one-worker and multi-worker Uvicorn process validation;
 - sanitized public model manifest endpoint;
-- process-isolated pipeline and 25-shard test runner;
+- process-isolated pipeline with one test shard per module.
 - deterministic source ZIP, enhanced ZIP, wheel, and normalized sdist builds;
 - PR dependency review using the public GitHub Advisory Database, full-SHA action pinning, Dependabot, and artifact-attestation workflow configuration.
+
+## Catalog ranking and local validation
+
+The [catalog ranking study](docs/catalog_ranking.md) extends hybrid recall and
+changes the base ranking model. The fixed synthetic smoke run passed all 29
+checks locally. The selected Q-RSBT intervention improved cold NDCG@10 by
+0.01556 with a warm NDCG@10 change of -0.00807. The study separates the
+original qualification, development results and additional traffic replays.
+The V5 decision on personalized placement remains unchanged.
 
 ## Smoke qualification history
 

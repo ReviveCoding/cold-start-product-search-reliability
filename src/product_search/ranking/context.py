@@ -5,6 +5,8 @@ import re
 
 import pandas as pd
 
+from .catalog import CATALOG_RANKER
+
 
 _FIELDS = ("category", "attribute", "brand", "model")
 CONTEXT_FEATURES = [
@@ -13,7 +15,7 @@ CONTEXT_FEATURES = [
 
 
 def _tokens(value: object) -> frozenset[str]:
-    if pd.isna(value):
+    if pd.isna(value) or str(value).casefold().strip() in {"unknown", "nan"}:
         return frozenset()
     return frozenset(re.findall(r"[^\W_]+", str(value).casefold()))
 
@@ -45,4 +47,21 @@ def with_rank_context(frame: pd.DataFrame, products: pd.DataFrame) -> pd.DataFra
             int(bool(tokens) and tokens <= query)
             for tokens, query in zip(items, queries, strict=True)
         ]
-    return frame.assign(**values)
+    return frame.assign(**values, base_ranker=CATALOG_RANKER)
+
+
+def infer_intent(query: str, top_product: pd.Series) -> str:
+    tokens = _tokens(query)
+    model = _tokens(top_product.model)
+    brand = _tokens(top_product.brand)
+    attribute = _tokens(top_product.attribute)
+    category = _tokens(top_product.category)
+    if model and model <= tokens:
+        return "exact_model"
+    if attribute and attribute <= tokens:
+        return "attribute"
+    if brand and brand <= tokens and category and category <= tokens:
+        return "brand_category"
+    if tokens & {"case", "cover", "charger", "strap", "replacement"}:
+        return "accessory"
+    return "generic"

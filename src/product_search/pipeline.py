@@ -20,6 +20,7 @@ from .features import (
 from .policy.gate import GateConfig, apply_coverage_overreach_gate
 from .provenance import atomic_joblib_dump, atomic_write_csv, atomic_write_json
 from .ranking.behavior import TemporalCalibratedBehaviorModel
+from .ranking.catalog import CATALOG_RANKER
 from .ranking.context import CONTEXT_FEATURES, with_rank_context
 from .ranking.lambdamart import LambdaMARTRanker
 from .retrieval.bm25 import BM25Retriever
@@ -435,6 +436,8 @@ def run_model_stage(config: ProjectConfig) -> dict:
         "test_rows": int(len(logged_test)),
         "future_audit_rows": int(len(future_audit)),
         "candidate_rows": int(len(candidates)),
+        "catalog_expansion_rows": int(candidates.candidate_source.eq("catalog").sum()),
+        "base_ranker": CATALOG_RANKER,
         "behavior_champion": "temporally_calibrated_logistic",
         "xgb_sampling_profile": lambdamart.sampling_profile,
         "validation_block": validation_block,

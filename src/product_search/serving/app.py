@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from product_search.pipeline import BASE_RANK_FEATURES, BEHAVIOR_FEATURES
 from product_search.policy.gate import GateConfig, apply_coverage_overreach_gate
-from product_search.ranking.context import with_rank_context
+from product_search.ranking.context import infer_intent, with_rank_context
 from product_search.ranking.lambdamart import LambdaMARTRanker
 from product_search.retrieval.hybrid import hybrid_retrieve
 from product_search.provenance import (
@@ -465,6 +465,7 @@ class SearchService:
             dense=self.dense,
             candidate_k=candidate_k,
             cutoff_block=self.cutoff_block,
+            catalog_expansion=True,
         )
         return frame.merge(
             self.products[
@@ -492,7 +493,7 @@ class SearchService:
         top = frame.sort_values(["retrieval_score", "product_id"], ascending=[False, True]).iloc[0]
         query_category = str(top.category)
         target_product_id = int(top.product_id)
-        query_intent = _infer_intent(query, top)
+        query_intent = infer_intent(query, top)
         query_id = -int.from_bytes(hashlib.sha256(query.encode("utf-8")).digest()[:4], "big") - 1
 
         frame = frame.merge(
@@ -528,23 +529,6 @@ def _require_features(frame: pd.DataFrame, features: list[str], stage: str) -> N
     missing = [feature for feature in features if feature not in frame.columns]
     if missing:
         raise RuntimeError(f"{stage} missing features: {missing}")
-
-
-def _infer_intent(query: str, top_product: pd.Series) -> str:
-    tokens = set(query.lower().replace("_", " ").split())
-    model = str(top_product.model).lower()
-    brand = str(top_product.brand).lower()
-    attribute_tokens = set(str(top_product.attribute).lower().split())
-    category_tokens = set(str(top_product.category).lower().replace("_", " ").split())
-    if model not in {"", "unknown", "nan"} and model in query.lower():
-        return "exact_model"
-    if tokens & attribute_tokens:
-        return "attribute"
-    if brand not in {"", "unknown", "nan"} and brand in query.lower() and tokens & category_tokens:
-        return "brand_category"
-    if tokens & {"case", "cover", "charger", "strap", "replacement"}:
-        return "accessory"
-    return "generic"
 
 
 def _gate_config_from_manifest(config: dict) -> GateConfig:
