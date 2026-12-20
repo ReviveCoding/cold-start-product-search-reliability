@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -102,10 +103,24 @@ def atomic_write_csv(path: Path, frame: pd.DataFrame) -> None:
         temp.unlink(missing_ok=True)
 
 
+def _persistent_state(value: Any) -> Any:
+    """Copy only the owner and vectorizer when a process-local cache exists."""
+    vectorizer = getattr(value, "vectorizer_", None)
+    if vectorizer is None or "_stop_words_id" not in getattr(vectorizer, "__dict__", {}):
+        return value
+    # CountVectorizer and TfidfVectorizer cache id(stop_words) when checking
+    # their tokenizer. The address changes across processes and is recomputed
+    # on the next transform. Keep all fitted state and the live object intact.
+    snapshot = copy.copy(value)
+    snapshot.vectorizer_ = copy.copy(vectorizer)
+    vars(snapshot.vectorizer_).pop("_stop_words_id", None)
+    return snapshot
+
+
 def atomic_joblib_dump(path: Path, value: Any) -> None:
     temp = _atomic_path(path)
     try:
-        joblib.dump(value, temp)
+        joblib.dump(_persistent_state(value), temp)
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
