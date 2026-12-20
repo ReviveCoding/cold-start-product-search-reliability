@@ -31,6 +31,7 @@ class TemporalCalibratedBehaviorModel:
                     "model",
                     LogisticRegression(
                         max_iter=1000,
+                        tol=1e-8,
                         class_weight=self.class_weight,
                         random_state=self.seed,
                         solver="lbfgs",
@@ -50,7 +51,9 @@ class TemporalCalibratedBehaviorModel:
         logits = np.log(clipped / (1 - clipped)).reshape(-1, 1)
         self.calibrator_ = None
         if np.unique(y_validation).size >= 2:
-            calibrator = LogisticRegression(max_iter=500, random_state=self.seed, solver="lbfgs")
+            calibrator = LogisticRegression(
+                max_iter=500, tol=1e-8, random_state=self.seed, solver="lbfgs"
+            )
             calibrator.fit(logits, y_validation)
             self.calibrator_ = calibrator
         return self

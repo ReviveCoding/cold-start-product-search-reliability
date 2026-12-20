@@ -27,8 +27,16 @@ class LambdaMARTRanker:
         return {"subsample": rate, "colsample_bytree": rate}
 
     def fit(self, frame: pd.DataFrame, features: list[str], label: str = "relevance") -> "LambdaMARTRanker":
-        ordered = frame.sort_values(["query_id", "product_id"]).copy()
-        groups = ordered.groupby("query_id", sort=False).size().to_numpy()
+        # Each logged slate restarts its positions against that block's catalog.
+        # Never compare versions of the same product from different blocks.
+        keys = ["query_id"]
+        if "time_block" in frame and self.sampling_profile != "legacy-v1":
+            keys.append("time_block")
+        if frame[keys].isna().any().any():
+            raise ValueError("Missing ranking group identifier")
+        ordered = frame.sort_values([*keys, "product_id"], kind="mergesort")
+        groups = ordered.groupby(keys, sort=False, observed=True).size().to_numpy()
+        self.group_columns_ = keys
         self.features_ = features
         self.model_ = XGBRanker(
             objective="rank:ndcg",
@@ -75,6 +83,7 @@ class LambdaMARTRanker:
         payload = {
             "format": "xgboost-stable-model",
             "features": list(self.features_),
+            "group_columns": list(self.group_columns_),
             "n_estimators": int(self.n_estimators),
             "seed": int(self.seed),
             "sampling_profile": self.sampling_profile,
@@ -108,6 +117,10 @@ class LambdaMARTRanker:
             )
         ):
             raise RuntimeError("Inconsistent LambdaMART sampling metadata")
+        keys = metadata.get("group_columns", ["query_id"])
+        if keys not in (["query_id"], ["query_id", "time_block"]):
+            raise RuntimeError("Invalid LambdaMART training group columns")
+        instance.group_columns_ = keys
         instance.features_ = list(metadata["features"])
         instance.model_ = XGBRanker()
         instance.model_.load_model(model_path)

@@ -19,6 +19,17 @@ BEHAVIOR_COLUMNS = [
 ]
 
 
+def _ordered_events(interactions: pd.DataFrame) -> pd.DataFrame:
+    # Compact histories may omit query or position. Preserve input order for ties.
+    order = ["time_block", "query_id", "position", "product_id"]
+    return interactions.sort_values([key for key in order if key in interactions], kind="stable")
+
+
+def _next_velocity(previous: float, clicked: float) -> float:
+    # Decay once per observed product event, including non-clicks.
+    return 0.75 * previous + float(clicked)
+
+
 def build_temporal_behavior_features(
     interactions: pd.DataFrame, products: pd.DataFrame
 ) -> pd.DataFrame:
@@ -26,7 +37,7 @@ def build_temporal_behavior_features(
     product_launch = products.set_index("product_id").launch_block.to_dict()
     stats = defaultdict(lambda: {"imp": 0.0, "click": 0.0, "purchase": 0.0, "velocity": 0.0})
     rows: list[dict] = []
-    ordered = interactions.sort_values(["time_block", "query_id", "position", "product_id"]).copy()
+    ordered = _ordered_events(interactions)
 
     for time_block, block in ordered.groupby("time_block", sort=True):
         # Read all features before applying any event from the current time block. This prevents
@@ -64,7 +75,7 @@ def build_temporal_behavior_features(
             state["imp"] += float(row.impressed)
             state["click"] += float(row.clicked)
             state["purchase"] += float(row.purchased)
-            state["velocity"] = 0.75 * state["velocity"] + float(row.clicked)
+            state["velocity"] = _next_velocity(state["velocity"], row.clicked)
     return pd.DataFrame(rows)
 
 
@@ -90,10 +101,11 @@ def build_product_behavior_snapshot(
     for column in ("prior_impressions", "prior_clicks", "prior_purchases"):
         result[column] = result[column].fillna(0.0).astype(float)
 
-    recent = past[past.time_block >= max(0, cutoff_block - 2)]
-    velocity = recent.groupby("product_id")["clicked"].sum().rename("behavior_velocity")
-    result = result.merge(velocity, on="product_id", how="left")
-    result["behavior_velocity"] = result["behavior_velocity"].fillna(0.0).astype(float)
+    velocity: dict[int, float] = {}
+    for row in _ordered_events(past).itertuples(index=False):
+        pid = int(row.product_id)
+        velocity[pid] = _next_velocity(velocity.get(pid, 0.0), row.clicked)
+    result["behavior_velocity"] = result.product_id.astype(int).map(velocity).fillna(0.0)
     result["smoothed_ctr"] = (result.prior_clicks + 1.0) / (result.prior_impressions + 5.0)
     result["smoothed_purchase_rate"] = (result.prior_purchases + 0.5) / (
         result.prior_impressions + 8.0
@@ -163,12 +175,8 @@ def build_temporal_product_behavior_reference(
     velocity = np.zeros(n_products, dtype=float)
 
     grouped = {
-        int(block): frame.groupby("product_id", as_index=False).agg(
-            impressed=("impressed", "sum"),
-            clicked=("clicked", "sum"),
-            purchased=("purchased", "sum"),
-        )
-        for block, frame in interactions.groupby("time_block", sort=True)
+        int(block): frame
+        for block, frame in _ordered_events(interactions).groupby("time_block", sort=False)
     }
     if time_blocks is None:
         requested = sorted(int(x) for x in interactions.time_block.unique())
@@ -216,7 +224,6 @@ def build_temporal_product_behavior_reference(
             rows.append(snapshot)
 
         current = grouped.get(block)
-        velocity *= 0.75
         if current is not None:
             for row in current.itertuples(index=False):
                 pos = id_to_pos.get(int(row.product_id))
@@ -225,7 +232,7 @@ def build_temporal_product_behavior_reference(
                 impressions[pos] += float(row.impressed)
                 clicks[pos] += float(row.clicked)
                 purchases[pos] += float(row.purchased)
-                velocity[pos] += float(row.clicked)
+                velocity[pos] = _next_velocity(velocity[pos], row.clicked)
 
     if not rows:
         raise RuntimeError("No temporal behavior reference rows were generated")
