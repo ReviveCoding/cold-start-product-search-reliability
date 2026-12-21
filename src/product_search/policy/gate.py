@@ -7,7 +7,7 @@ import pandas as pd
 
 from ..ranking.catalog import (
     CATALOG_RANKER, FRONTIER_RANKER, FRONTIER_WIDTH,
-    balance_exposure, catalog_base_score, frontier_scores,
+    balance_exposure, catalog_base_score, frontier_scores, protect_incumbent,
 )
 from .budget import has_exposure_budget, transfer_priority
 
@@ -35,7 +35,11 @@ def _percentile_by_query(frame: pd.DataFrame, column: str) -> pd.Series:
 def compose_base_score(frame: pd.DataFrame, config: GateConfig) -> pd.DataFrame:
     # Unversioned snapshots predate catalog fusion, including those with context fields.
     if "base_ranker" in frame:
-        return catalog_base_score(frame, config.semantic_weight, config.behavior_weight)
+        result = catalog_base_score(frame, config.semantic_weight, config.behavior_weight)
+        if "first_click_blocks" in result and result.base_ranker.eq(CATALOG_RANKER).all():
+            rank = _canonical_descending_rank(result, "base_score")
+            result["base_score"] = protect_incumbent(result, rank, config.top_k)
+        return result
     result = frame.copy()
     semantic_component = _percentile_by_query(result, "semantic_rank_score")
     behavior_component = _percentile_by_query(result, "behavior_score")

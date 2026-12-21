@@ -408,13 +408,15 @@ def run_model_stage(config: ProjectConfig) -> dict:
         gate_config.promotion_mode == "boundary_entry_only"
         and gate_config.max_promotions_per_query == 1
     ):
-        fields = ["query_id", "product_id", "time_block", "relevance", "query_text", "position"]
+        fields = ["query_id", "product_id", "time_block", "relevance", "query_text", "position", "clicked"]
         history = pd.concat([train[fields], validation[fields]], ignore_index=True)
         prior_queries = candidates.query_id.isin(history.query_id)
         unlabeled = candidates.loc[prior_queries].drop(
             columns=["relevance", "judged", "relation", "attribute_compatible"]
         )
-        qrsbt.fit_exposure(prefix_frequency(unlabeled, gate_config), history, cutoff=test_block)
+        qrsbt.fit_exposure({}, history, cutoff=test_block)
+        qrsbt.attach_exposure(unlabeled)
+        qrsbt.set_prefix_frequency(prefix_frequency(unlabeled, gate_config))
         qrsbt.attach_exposure(unlabeled)
         proposals = apply_coverage_overreach_gate(unlabeled, gate_config)
         qrsbt.promotion_floor_, reserve = fit_promotion_budget(

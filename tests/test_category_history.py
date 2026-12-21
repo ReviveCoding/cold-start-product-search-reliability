@@ -48,3 +48,27 @@ def test_history_resolves_a_name_collision_without_using_future_clicks(tmp_path)
     restored.fit_category_history(products, queries, prior, cutoff=4)
     assert not restored.category_history_
     assert "query_anchor_product_id" not in retrieve("Owl A1", 4)
+
+
+def test_unresolved_model_prefers_a_supported_attribute_from_prior_blocks():
+    products = pd.DataFrame({
+        "product_id": [1, 2, 3], "category": "bag", "launch_block": 0,
+        "attribute": ["school", "travel", "travel"], "brand": "Owl",
+        "title": ["Owl A1", "Owl A2", "Owl A3"], "model": ["A1", "A2", "A3"],
+    })
+    query = pd.DataFrame({"query_id": [1], "query": ["Owl A9"]})
+    prior = pd.DataFrame({
+        "query_id": 1, "product_id": [2, 1, 3, 2, 3], "time_block": [0, 0, 1, 2, 2],
+        "clicked": [1, 0, 1, 0, 0], "position": [1, 3, 2, 7, 6],
+    }, index=[0, 1, 0, 0, 1])
+    model = BM25Retriever().fit(products)
+    model.fit_category_history(products, query, prior, cutoff=2)
+    assert model.attribute_history_ == {"owl a9": "travel"}
+    result = hybrid_retrieve(
+        "Owl A9", products=products, bm25=model,
+        dense=SimpleNamespace(product_ids_=[1, 2, 3], score=lambda _: [1, .5, .2]),
+        candidate_k=2, cutoff_block=2, catalog_expansion=True,
+    )
+    assert result.query_anchor_product_id.eq(2).all()
+    model.fit_category_history(products, query, prior, cutoff=3)
+    assert not model.attribute_history_

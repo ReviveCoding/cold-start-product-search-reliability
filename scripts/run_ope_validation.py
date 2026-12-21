@@ -178,13 +178,30 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--rows", type=int, default=5000)
+    parser.add_argument(
+        "--additional-rows", type=int, default=0,
+        help="Report a separate same-policy extension alongside the original sample",
+    )
     parser.add_argument("--output")
     parser.add_argument("--config")
     parser.add_argument("--output-dir")
     parser.add_argument("--orchestrator-runtime", type=float, default=0.0)
     args = parser.parse_args()
 
+    if args.additional_rows < 0:
+        parser.error("--additional-rows must be nonnegative")
+    if args.additional_rows and (args.config or args.output_dir or args.output):
+        parser.error("Additional rows are for standalone evaluation on stdout only")
     ope = estimate_ope(generate_known_propensity_lab(seed=args.seed, n=args.rows), seed=args.seed)
+    if args.additional_rows:
+        extended = generate_known_propensity_lab(
+            seed=args.seed, n=args.rows, additional_rows=args.additional_rows
+        )
+        print(json.dumps({
+            "seed": args.seed, "original_rows": args.rows, "extended_rows": len(extended),
+            "original": ope, "extended": estimate_ope(extended, seed=args.seed),
+        }, indent=2, sort_keys=True))
+        return
     if args.output:
         atomic_write_json(Path(args.output), ope)
 

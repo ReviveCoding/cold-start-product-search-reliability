@@ -102,3 +102,48 @@ def test_frontier_replay_ignores_exposure_budget_columns(monkeypatch):
             f.assign(promotion_floor=floor, exposure_pressure=1, budget_reserve=1), cfg
         )
         assert result.qrsbt_boost.gt(0).sum() == expected
+
+
+def test_repeated_clicks_protect_only_a_warm_peer_in_the_same_tier():
+    from product_search.ranking.catalog import protect_incumbent
+
+    frame = peers().assign(first_click_blocks=[0, 0, 2, 0, 0, 0, 0])
+    ranks = frame.product_id
+    expected = frame.base_score.to_numpy(copy=True)
+    expected[[1, 2]] = expected[[2, 1]]
+    np.testing.assert_array_equal(protect_incumbent(frame, ranks, 3), expected)
+    for field, value in [
+        ("past_first", 4), ("first_click_blocks", 1),
+        ("zero_history", 1), ("catalog_fit_level", 3),
+    ]:
+        changed = frame.copy()
+        changed.loc[2, field] = value
+        np.testing.assert_array_equal(protect_incumbent(changed, ranks, 3), frame.base_score)
+
+
+def test_first_click_history_counts_blocks_and_resets_without_clicks():
+    model = QRSBT(QRSBTConfig())
+    history = pd.DataFrame({
+        "time_block": [0, 0, 1, 2, 3], "position": [1, 1, 2, 1, 1],
+        "query_text": ["Books", "books", "books", " BOOKS ", "Maps"],
+        "product_id": 1, "clicked": [1, 1, 1, 1, 0],
+    }, index=[0, 1, 0, 1, 0])
+    candidates = peers().iloc[:1].copy()
+    model.fit_exposure({}, history, cutoff=4)
+    model.set_prefix_frequency({1: 5})
+    model.attach_exposure(candidates)
+    assert candidates.iloc[0][["past_first", "first_click_blocks", "prefix_count"]].tolist() == [3, 2, 5]
+    model.fit_exposure({}, history.drop(columns="clicked"), cutoff=4)
+    model.attach_exposure(candidates)
+    assert candidates.first_click_blocks.eq(0).all()
+
+
+def test_tied_warm_boundary_never_promotes_a_cold_peer_by_id():
+    from product_search.ranking.catalog import protect_incumbent
+
+    frame = peers().iloc[:4].assign(
+        product_id=[9, 8, 2, 3], base_score=[.9, .8, .7, .7],
+        first_click_blocks=[0, 0, 2, 0],
+    )
+    rank = gate._canonical_descending_rank(frame, "base_score")
+    np.testing.assert_array_equal(protect_incumbent(frame, rank, 3), frame.base_score)

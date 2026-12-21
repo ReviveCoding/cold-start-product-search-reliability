@@ -46,13 +46,16 @@ def hybrid_retrieve(
     if not catalog_expansion or primary.empty:
         return primary
     history = {}
+    attributes = {}
     if cutoff_block is not None and getattr(bm25, "history_cutoff_", None) == cutoff_block:
         history = bm25.category_history_
+        attributes = getattr(bm25, "attribute_history_", {})
+    key = " ".join(query.casefold().split())
     return _expand_catalog(
         query, products, primary, candidate_k, cutoff_block,
         dict(zip(map(int, bm25.product_ids_), lexical, strict=True)),
         dict(zip(map(int, dense.product_ids_), semantic, strict=True)),
-        history.get(" ".join(query.casefold().split())), category_depth,
+        history.get(key), category_depth, attributes.get(key),
     )
 
 
@@ -66,6 +69,7 @@ def _expand_catalog(
     semantic: dict[int, float],
     history_category: str | None = None,
     category_depth: int = 10,
+    history_attribute: str | None = None,
 ) -> pd.DataFrame:
     """Append catalog matches while preserving hybrid scores and prefix order."""
     fields = ["category", "attribute", "brand", "model"]
@@ -120,7 +124,12 @@ def _expand_catalog(
                 pid for pid in peers
                 if all(field and field <= tokens for field in catalog[pid][2:])
             ]
-            anchor = (exact or peers)[0]
+            prior = _tokens(history_attribute)
+            supported = [
+                pid for pid in peers
+                if not resolved and not explicit and prior and catalog[pid][1] == prior
+            ]
+            anchor = (exact or supported or peers)[0]
             primary = primary.assign(query_anchor_product_id=anchor)
     if not extra:
         return primary
