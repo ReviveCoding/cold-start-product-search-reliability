@@ -62,11 +62,12 @@ The implementation combines time-aware retrieval, semantic ranking, calibrated b
 
 ## Catalog ranking and local validation
 
-The [catalog ranking study](docs/catalog_ranking.md) extends hybrid recall and
-changes the base ranking model. The fixed synthetic smoke run passed all 29
-checks locally. The selected Q-RSBT intervention improved cold NDCG@10 by
-0.01556 with a warm NDCG@10 change of -0.00807. The study separates the
-original qualification, development results and additional traffic replays.
+The [catalog ranking study](docs/catalog_ranking.md) documents the original
+recall expansion and ordinal ranker. The [traffic replay study](docs/traffic_stability.md)
+evaluates the current score margins with the same Q-RSBT policy. All 29 local
+smoke checks passed. Cold NDCG@10 rose by 0.01629 and warm NDCG@10 fell by
+0.00913 relative to the new base. All 30 traffic replays had positive utility
+p10 on the fixed catalog. Changing the catalog still produced losses.
 The V5 decision on personalized placement remains unchanged.
 
 ## Smoke qualification history

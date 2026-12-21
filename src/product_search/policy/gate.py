@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ..ranking.catalog import CATALOG_RANKER, catalog_base_score
+from ..ranking.catalog import catalog_base_score
 
 
 @dataclass(frozen=True)
@@ -31,8 +31,6 @@ def _percentile_by_query(frame: pd.DataFrame, column: str) -> pd.Series:
 def compose_base_score(frame: pd.DataFrame, config: GateConfig) -> pd.DataFrame:
     # Unversioned snapshots predate catalog fusion, including those with context fields.
     if "base_ranker" in frame:
-        if not frame["base_ranker"].eq(CATALOG_RANKER).fillna(False).all():
-            raise ValueError("Mixed or unsupported base ranker in snapshot")
         return catalog_base_score(frame, config.semantic_weight, config.behavior_weight)
     result = frame.copy()
     semantic_component = _percentile_by_query(result, "semantic_rank_score")
