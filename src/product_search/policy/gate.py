@@ -5,7 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ..ranking.catalog import catalog_base_score
+from ..ranking.catalog import CATALOG_RANKER, FRONTIER_WIDTH, catalog_base_score, frontier_scores
+from .budget import transfer_priority
 
 
 @dataclass(frozen=True)
@@ -138,6 +139,12 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
     if config.promotion_mode not in {"in_window", "boundary_entry_only"}:
         raise ValueError("promotion_mode must be one of: in_window, boundary_entry_only")
 
+    if "query_id" not in frame or frame["query_id"].isna().any():
+        raise ValueError("Coverage-overreach gate requires non-null query_id values")
+    # A concatenated batch can reuse row labels. Address each candidate once.
+    original_index = frame.index
+    if not original_index.is_unique:
+        frame = frame.reset_index(drop=True)
     result = compose_base_score(frame, config)
     cold = result["zero_history"] == 1
     semantic_ok = result["dense_score"] >= config.semantic_threshold
@@ -164,6 +171,34 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
         in_promotion_window = result["base_rank"] <= (config.top_k + config.promotion_window)
 
     candidate_for_promotion = eligible & in_promotion_window & (proposed_boost > 0)
+    viable = candidate_for_promotion
+    protected = pd.Series(False, index=result.index)
+    fit_rejected = pd.Series(False, index=result.index)
+    boundary_entry_rejected = pd.Series(False, index=result.index)
+    frontier = (
+        config.promotion_mode == "boundary_entry_only"
+        and config.max_promotions_per_query == 1
+        and "base_ranker" in result
+        and result.base_ranker.eq(CATALOG_RANKER).all()
+    )
+    if frontier:
+        result["base_score"] = frontier_scores(result, config.top_k, config.promotion_window)
+        # Even custom budgets cannot admit a reserve or cross the stable prefix.
+        proposed_boost = np.minimum(proposed_boost, FRONTIER_WIDTH)
+        query = result["query_id"]
+        incumbent = result.loc[result.base_rank.eq(config.top_k)].set_index("query_id")
+        # A cold-for-cold exchange adds no cold slot. Avoid replacing a
+        # stronger match or spending the single slot on an unreachable item.
+        protected = candidate_for_promotion & query.map(incumbent.zero_history).eq(1)
+        matched = result.catalog_fit_level.ge(2) & result.catalog_fit_level.eq(
+            query.map(incumbent.catalog_fit_level)
+        )
+        fit_rejected = candidate_for_promotion & ~protected & ~matched
+        allowed = candidate_for_promotion & ~protected & matched
+        boundary_entry_rejected = allowed & (result.base_score + proposed_boost).le(
+            query.map(incumbent.base_score)
+        )
+        viable = allowed & ~boundary_entry_rejected
 
     # A bounded intervention budget prevents a large set of cold candidates from
     # simultaneously displacing warm, highly relevant products.  Selection is
@@ -175,7 +210,7 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
         + 1e-6 * result["qrsbt_confidence"]
     )
     selected = pd.Series(False, index=result.index)
-    eligible_rows = result.loc[candidate_for_promotion].copy()
+    eligible_rows = result.loc[viable].copy()
     if not eligible_rows.empty:
         sort_columns = ["query_id", "_promotion_priority"]
         ascending = [True, False]
@@ -194,7 +229,6 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
         )
         selected.loc[chosen_index] = True
 
-    boundary_entry_rejected = pd.Series(False, index=result.index)
     if config.promotion_mode == "boundary_entry_only":
         tentative_score = result["base_score"] + np.where(
             selected,
@@ -207,9 +241,16 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
             ),
             "_tentative_score",
         )
-        boundary_entry_rejected = selected & tentative_rank.gt(config.top_k)
+        boundary_entry_rejected |= selected & tentative_rank.gt(config.top_k)
         selected = selected & ~boundary_entry_rejected
 
+    budget_rejected = pd.Series(False, index=result.index)
+    if frontier and "promotion_floor" in result:
+        floor = result.promotion_floor
+        if not np.isfinite(floor).all() or floor.nunique() > 1 or (floor < 0).any():
+            raise ValueError("Invalid catalog promotion floor")
+        budget_rejected = selected & transfer_priority(result).lt(floor)
+        selected &= ~budget_rejected
     result["boundary_entry_rejected"] = boundary_entry_rejected
     result["qrsbt_boost"] = np.where(selected, proposed_boost, 0.0)
 
@@ -256,6 +297,10 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
     result = result.drop(columns=["_proposed_boost", "_promotion_priority"])
     if config.promotion_mode == "boundary_entry_only":
         result.loc[boundary_entry_rejected, "gate_reason"] = "no_top_k_entry"
+        result.loc[protected, "gate_reason"] = "preserve_cold_slot"
+        result.loc[fit_rejected, "gate_reason"] = "insufficient_catalog_fit"
+        result.loc[budget_rejected, "gate_reason"] = "warm_exposure_budget"
 
     result["final_score"] = result["base_score"] + result["qrsbt_boost"]
+    result.index = original_index
     return result

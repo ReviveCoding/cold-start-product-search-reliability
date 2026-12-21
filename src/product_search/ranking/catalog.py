@@ -6,7 +6,10 @@ import pandas as pd
 
 
 ORDINAL_RANKER = "catalog-ordinal-v1"
-CATALOG_RANKER = "catalog-margin-v2"
+MARGIN_RANKER = "catalog-margin-v2"
+CATALOG_RANKER = "catalog-frontier-v3"
+# The fixed width keeps the base independent of the transfer budget.
+FRONTIER_WIDTH = 0.015
 
 
 def _fit_levels(frame: pd.DataFrame) -> tuple[np.ndarray, pd.Series]:
@@ -41,7 +44,9 @@ def catalog_base_score(
     if "base_ranker" in frame:
         versions = frame["base_ranker"]
         legacy = versions.eq(ORDINAL_RANKER).fillna(False).all()
-        if not legacy and not versions.eq(CATALOG_RANKER).fillna(False).all():
+        if versions.nunique(dropna=False) > 1 or not versions.isin(
+            [ORDINAL_RANKER, MARGIN_RANKER, CATALOG_RANKER]
+        ).all():
             raise ValueError("Mixed or unsupported base ranker in snapshot")
 
     level, broad = _fit_levels(frame)
@@ -96,3 +101,40 @@ def catalog_base_score(
         catalog_fit_level=level, semantic_component=semantic,
         behavior_component=behavior, base_score=score,
     )
+
+
+def frontier_scores(frame: pd.DataFrame, top_k: int, window: int) -> pd.Series:
+    """Separate the stable prefix from peers competing for the last position.
+
+    Both policies use the same margins. Only native evidence enters this
+    calculation. The ordering within a query is preserved, including the
+    canonical tie break used to construct base_rank.
+    """
+    query = frame["query_id"]
+    rank = frame["base_rank"]
+    score = frame["base_score"]
+    incumbent = frame.loc[rank.eq(top_k)].set_index("query_id")
+    cutoff = query.map(incumbent.base_score)
+    peer = (
+        rank.gt(top_k)
+        & rank.le(top_k + window)
+        & frame.catalog_fit_level.eq(query.map(incumbent.catalog_fit_level))
+    )
+    gap = (cutoff - score).clip(lower=0.0)
+    advantage = (frame.behavior_score - query.map(incumbent.behavior_score)).clip(lower=0.0)
+    # Preserve half the native gap. The other half can shrink when the
+    # calibrated estimate disagrees with the order. A suffix minimum makes
+    # this residual nondecreasing down the list, even under disagreement.
+    residual = (0.5 * gap - 0.35 / 3 * advantage).clip(lower=0.0).where(peer, np.inf)
+    descending = rank.sort_values(ascending=False, kind="stable").index
+    envelope = residual.loc[descending].groupby(query, sort=False).cummin().reindex(frame.index)
+    distance = 0.5 * gap + envelope
+
+    # Reserve the upper half for the prefix. Use the catalog priors as
+    # anchors for the boundary and the remaining items. The band width is
+    # part of the model and stays fixed throughout boost sensitivity runs.
+    adjusted = 0.10 * score
+    adjusted = adjusted.mask(peer & distance.le(FRONTIER_WIDTH), 0.375 - distance)
+    adjusted = adjusted.mask(rank.eq(top_k), 0.375)
+    adjusted = adjusted.mask(rank.lt(top_k), 1.0 - (rank - 1) / (2.0 * top_k))
+    return adjusted.where(cutoff.notna(), score)

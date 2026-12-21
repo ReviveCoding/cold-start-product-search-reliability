@@ -79,6 +79,8 @@ class QRSBT:
         query_anchor_ids: dict[int, int] | None = None,
         precomputed_neighbors: pd.DataFrame | None = None,
     ) -> "QRSBT":
+        # A fitted exposure budget belongs to one catalog and its history.
+        self.__dict__.pop("promotion_floor_", None)
         self.products_ = products.set_index("product_id").copy()
         self.queries_ = queries.set_index("query_id").copy()
         dense_ids = np.asarray(dense_product_ids, dtype=int)
@@ -645,6 +647,8 @@ class QRSBT:
                 outputs["qrsbt_dispersion"][global_i] = dispersion
                 outputs["qrsbt_transfer_source"][global_i] = "catalog_substitute_shrunk"
 
+        if hasattr(self, "promotion_floor_"):
+            base["promotion_floor"] = self.promotion_floor_
         return pd.concat([base, pd.DataFrame(outputs)], axis=1)
 
     def _prepare_reference(

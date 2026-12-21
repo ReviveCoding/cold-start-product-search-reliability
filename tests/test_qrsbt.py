@@ -35,6 +35,26 @@ def transferred(relation_bundle):
     return model, behavior, model.transfer(behavior)
 
 
+def test_promotion_floor_survives_serialization_and_clears_on_refit(
+    transferred, relation_bundle, tmp_path
+):
+    import joblib
+
+    model, behavior, _ = transferred
+    path = tmp_path / "qrsbt.joblib"
+    joblib.dump(model, path)
+    copy = joblib.load(path)
+    copy.promotion_floor_ = 999.1
+    joblib.dump(copy, path)
+    restored = joblib.load(path)
+    assert restored.transfer(behavior).promotion_floor.eq(999.1).all()
+    restored.fit(
+        relation_bundle.products, relation_bundle.queries, relation_bundle.relevance,
+        model.embeddings_, model.product_ids_,
+    )
+    assert "promotion_floor" not in restored.transfer(behavior)
+
+
 def test_relation_classifier_is_stationary(transferred, relation_bundle):
     # Check the balanced multinomial objective directly. An iteration count alone can
     # match across platforms even when predictions diverge at the default tolerance.
