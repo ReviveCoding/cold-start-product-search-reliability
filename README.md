@@ -72,6 +72,11 @@ traffic replays and nonnegative on 78 replays across 26 changed catalogs.
 Some changed catalogs missed other guardrails and need separate qualification.
 The V5 decision on personalized placement remains unchanged.
 
+The [exposure and calibration study](docs/catalog_exposure.md) reports
+164 CPU replays for the v4 candidate. All had positive utility delta p10.
+Catalog 106 still exceeds the future Brier limit. The separate policy
+laboratory missed one check each on 807 and 808.
+
 ## Smoke qualification history
 
 Both the [clean-checkout run](https://github.com/ReviveCoding/cold-start-product-search-reliability/actions/runs/47450722763) and the [PR 34 rerun](https://github.com/ReviveCoding/cold-start-product-search-reliability/actions/runs/50547649892) returned `HOLD`. The rerun used seed 42 and `max_boost=0.01275` on synthetic data.

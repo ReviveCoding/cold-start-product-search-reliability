@@ -18,6 +18,7 @@ def build_candidate_snapshot(
     dense,
     cutoff_block: int,
     candidate_k: int,
+    category_depth: int = 10,
     query_anchor_map: dict[int, int] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Retrieve full-corpus candidates and attach cutoff-safe behavior.
@@ -54,6 +55,7 @@ def build_candidate_snapshot(
             candidate_k=candidate_k,
             cutoff_block=cutoff_block,
             catalog_expansion=True,
+            category_depth=category_depth,
         )
         if retrieved.empty:
             continue
@@ -62,6 +64,8 @@ def build_candidate_snapshot(
             if query_anchor_map is not None and int(query.query_id) in query_anchor_map
             else int(retrieved.iloc[0].product_id)
         )
+        if "query_anchor_product_id" in retrieved:
+            anchor = int(retrieved.iloc[0].query_anchor_product_id)
         retrieved["time_block"] = int(cutoff_block)
         retrieved["user_id"] = -1
         retrieved["query_id"] = int(query.query_id)

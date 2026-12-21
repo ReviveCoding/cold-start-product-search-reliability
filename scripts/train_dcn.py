@@ -142,6 +142,8 @@ def main() -> None:
     evaluated_logged["behavior_score"] = np.asarray(test_score, dtype=float)
     evaluated_candidates = candidates.copy()
     evaluated_candidates["behavior_score"] = np.asarray(candidate_score, dtype=float)
+    if "native_preference" in evaluated_candidates:
+        evaluated_candidates["native_preference"] = evaluated_candidates["behavior_score"]
     evaluated_candidates = apply_coverage_overreach_gate(
         evaluated_candidates, _gate_config(config.raw)
     )

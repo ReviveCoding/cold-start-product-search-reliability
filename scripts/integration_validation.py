@@ -207,6 +207,8 @@ def main() -> None:
     if candidates.empty or candidates.duplicated(["query_id", "product_id"]).any():
         raise SystemExit("Candidate artifact is empty or contains duplicate query-product pairs")
     score_columns = ["base_score", "final_score", "semantic_rank_score", "behavior_score"]
+    if "native_preference" in candidates:
+        score_columns.append("native_preference")
     if candidates[score_columns].isna().any().any():
         raise SystemExit("Candidate score artifact contains nulls")
 
@@ -232,6 +234,19 @@ def main() -> None:
         raise SystemExit("Release manifest does not contain multi-replication simulation evidence")
 
     service = SearchService(output)
+    if "budget_reserve" in candidates:
+        # Exercise a query that uses the reserve when the catalog has one.
+        request = candidates.loc[candidates.budget_reserve.idxmax()]
+        offline = candidates.loc[candidates.query_id.eq(request.query_id)]
+        online = service._rank_full_pipeline(str(request.query_text))
+        # Restore the native XGBoost precision after CSV decimal parsing.
+        offline = offline.astype({"semantic_rank_score": online.semantic_rank_score.dtype})
+        columns = [*score_columns, "gate_action", "budget_reserve", "base_rank"]
+        pd.testing.assert_frame_equal(
+            offline.set_index("product_id")[columns].sort_index(),
+            online.set_index("product_id")[columns].sort_index(),
+            check_dtype=False, check_exact=False, rtol=1e-10, atol=1e-12,
+        )
     queries = [
         "wireless headphones",
         "trail running shoes",
