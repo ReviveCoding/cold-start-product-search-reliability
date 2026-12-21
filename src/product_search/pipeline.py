@@ -17,11 +17,12 @@ from .features import (
     build_temporal_behavior_features,
     build_temporal_product_behavior_reference,
 )
-from .policy.budget import fit_promotion_floor
-from .policy.gate import GateConfig, apply_coverage_overreach_gate
+from .policy.budget import fit_promotion_budget
+from .policy.gate import GateConfig, apply_coverage_overreach_gate, prefix_frequency
 from .provenance import atomic_joblib_dump, atomic_write_csv, atomic_write_json
 from .ranking.behavior import TemporalCalibratedBehaviorModel
 from .ranking.catalog import CATALOG_RANKER
+from .ranking.slate import SLATE_FEATURES
 from .ranking.context import CONTEXT_FEATURES, with_rank_context
 from .ranking.lambdamart import LambdaMARTRanker
 from .retrieval.bm25 import BM25Retriever
@@ -41,7 +42,7 @@ _SHARED_FEATURES = [
 ]
 
 BASE_RANK_FEATURES = _SHARED_FEATURES + CONTEXT_FEATURES
-BEHAVIOR_FEATURES = (
+PREFERENCE_FEATURES = (
     _SHARED_FEATURES
     + BEHAVIOR_COLUMNS[:-3]
     + [
@@ -55,6 +56,8 @@ BEHAVIOR_FEATURES = (
         "qrsbt_irrelevant_probability",
     ]
 )
+
+BEHAVIOR_FEATURES = list(dict.fromkeys([*PREFERENCE_FEATURES, *SLATE_FEATURES]))
 
 
 def _load_bundle(config: ProjectConfig) -> DataBundle:
@@ -369,14 +372,19 @@ def run_model_stage(config: ProjectConfig) -> dict:
     stage("semantic_ranker")
 
     behavior_model = TemporalCalibratedBehaviorModel(seed=config.seed).fit(
-        train, validation, BEHAVIOR_FEATURES, label="clicked"
+        train, validation, PREFERENCE_FEATURES, label="clicked"
     )
+    behavior_model.fit_response(train, validation)
     for frame in (train, validation, logged_test, future_audit):
+        frame["native_preference"] = behavior_model.preference(frame)[:, 1]
         frame["behavior_score_uncalibrated"] = behavior_model.predict_uncalibrated(frame)
         frame["behavior_score"] = behavior_model.predict_proba(frame)[:, 1]
     gate_config = _gate_config(raw)
     stage("temporally_calibrated_behavior_model")
 
+    bm25.fit_category_history(
+        release_products, bundle.queries, bundle.interactions, cutoff=test_block
+    )
     candidates, behavior_snapshot = build_candidate_snapshot(
         products=release_products,
         queries=bundle.queries,
@@ -387,28 +395,36 @@ def run_model_stage(config: ProjectConfig) -> dict:
         cutoff_block=test_block,
         candidate_k=int(retrieval_cfg["candidate_k"]),
         query_anchor_map=test_anchor_map,
+        category_depth=gate_config.top_k,
     )
     serving_reference = behavior_snapshot.copy()
     serving_reference["time_block"] = test_block
     candidates = qrsbt.transfer(candidates, behavior_reference=serving_reference)
     candidates = with_rank_context(candidates, release_products)
     candidates["semantic_rank_score"] = lambdamart.predict(candidates)
+    candidates["native_preference"] = behavior_model.preference(candidates)[:, 1]
     candidates["behavior_score"] = behavior_model.predict_proba(candidates)[:, 1]
     if (
         gate_config.promotion_mode == "boundary_entry_only"
         and gate_config.max_promotions_per_query == 1
     ):
-        fields = ["query_id", "product_id", "time_block", "relevance"]
+        fields = ["query_id", "product_id", "time_block", "relevance", "query_text", "position", "clicked"]
         history = pd.concat([train[fields], validation[fields]], ignore_index=True)
         prior_queries = candidates.query_id.isin(history.query_id)
         unlabeled = candidates.loc[prior_queries].drop(
             columns=["relevance", "judged", "relation", "attribute_compatible"]
         )
+        qrsbt.fit_exposure({}, history, cutoff=test_block)
+        qrsbt.attach_exposure(unlabeled)
+        qrsbt.set_prefix_frequency(prefix_frequency(unlabeled, gate_config))
+        qrsbt.attach_exposure(unlabeled)
         proposals = apply_coverage_overreach_gate(unlabeled, gate_config)
-        qrsbt.promotion_floor_ = fit_promotion_floor(
+        qrsbt.promotion_floor_, reserve = fit_promotion_budget(
             proposals, history, cutoff=test_block, top_k=gate_config.top_k
         )
+        qrsbt.budget_reserve_ = dict.fromkeys(sorted(reserve))
         for frame in (logged_test, future_audit, candidates):
+            qrsbt.attach_exposure(frame)
             frame["promotion_floor"] = qrsbt.promotion_floor_
     logged_test = apply_coverage_overreach_gate(logged_test, gate_config)
     future_audit = apply_coverage_overreach_gate(future_audit, gate_config)
@@ -420,6 +436,8 @@ def run_model_stage(config: ProjectConfig) -> dict:
     uncalibrated = prediction_metrics(logged_test, "behavior_score_uncalibrated")
     metrics.update({f"behavior_{key}": value for key, value in calibrated.items()})
     metrics.update({f"behavior_uncalibrated_{key}": value for key, value in uncalibrated.items()})
+    native_prediction = prediction_metrics(future_audit, "native_preference")
+    metrics.update({f"future_preference_{key}": value for key, value in native_prediction.items()})
     future_prediction = prediction_metrics(future_audit, "behavior_score")
     metrics.update({f"future_behavior_{key}": value for key, value in future_prediction.items()})
     metrics["future_logged_base_ndcg_at_10"] = ndcg_at_k(future_audit, "base_score", 10)

@@ -466,6 +466,7 @@ class SearchService:
             candidate_k=candidate_k,
             cutoff_block=self.cutoff_block,
             catalog_expansion=True,
+            category_depth=self.gate_config.top_k,
         )
         return frame.merge(
             self.products[
@@ -491,6 +492,9 @@ class SearchService:
         if frame.empty:
             raise RuntimeError("retrieval returned no candidates")
         top = frame.sort_values(["retrieval_score", "product_id"], ascending=[False, True]).iloc[0]
+        if "query_anchor_product_id" in frame:
+            anchor_id = int(frame.iloc[0].query_anchor_product_id)
+            top = frame.loc[frame.product_id.eq(anchor_id)].iloc[0]
         query_category = str(top.category)
         target_product_id = int(top.product_id)
         query_intent = infer_intent(query, top)
@@ -519,6 +523,7 @@ class SearchService:
         _require_features(frame, BASE_RANK_FEATURES, "semantic ranker")
         frame["semantic_rank_score"] = self.lambdamart.predict(frame)
         _require_features(frame, BEHAVIOR_FEATURES, "behavior ranker")
+        frame["native_preference"] = self.behavior_model.preference(frame)[:, 1]
         frame["behavior_score"] = self.behavior_model.predict_proba(frame)[:, 1]
         frame = apply_coverage_overreach_gate(frame, self.gate_config)
         frame["score"] = frame["final_score"]

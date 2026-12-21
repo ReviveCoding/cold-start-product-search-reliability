@@ -5,8 +5,11 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ..ranking.catalog import CATALOG_RANKER, FRONTIER_WIDTH, catalog_base_score, frontier_scores
-from .budget import transfer_priority
+from ..ranking.catalog import (
+    CATALOG_RANKER, FRONTIER_RANKER, FRONTIER_WIDTH,
+    balance_exposure, catalog_base_score, frontier_scores, protect_incumbent,
+)
+from .budget import has_exposure_budget, transfer_priority
 
 
 @dataclass(frozen=True)
@@ -32,7 +35,11 @@ def _percentile_by_query(frame: pd.DataFrame, column: str) -> pd.Series:
 def compose_base_score(frame: pd.DataFrame, config: GateConfig) -> pd.DataFrame:
     # Unversioned snapshots predate catalog fusion, including those with context fields.
     if "base_ranker" in frame:
-        return catalog_base_score(frame, config.semantic_weight, config.behavior_weight)
+        result = catalog_base_score(frame, config.semantic_weight, config.behavior_weight)
+        if "first_click_blocks" in result and result.base_ranker.eq(CATALOG_RANKER).all():
+            rank = _canonical_descending_rank(result, "base_score")
+            result["base_score"] = protect_incumbent(result, rank, config.top_k)
+        return result
     result = frame.copy()
     semantic_component = _percentile_by_query(result, "semantic_rank_score")
     behavior_component = _percentile_by_query(result, "behavior_score")
@@ -56,6 +63,21 @@ def _canonical_descending_rank(
 
     if missing:
         raise ValueError(f"Canonical ranking missing columns: {missing}")
+
+    # A request has no cross-query ties. Use the same score, product,
+    # row ordering without constructing and sorting a temporary frame.
+    if (
+        "product_id" in frame and frame.query_id.nunique(dropna=False) == 1
+        and frame[score_column].dtype == np.dtype("float64")
+        and frame[score_column].notna().all()
+    ):
+        products = pd.to_numeric(frame.product_id, errors="raise")
+        if products.isna().any():
+            raise ValueError("Canonical ranking requires non-null product_id values.")
+        order = np.lexsort((products.to_numpy(dtype="int64"), -frame[score_column].to_numpy()))
+        ranks = np.empty(len(order), dtype=np.int64)
+        ranks[order] = np.arange(1, len(order) + 1)
+        return pd.Series(ranks, index=frame.index)
 
     working = pd.DataFrame(
         {
@@ -120,6 +142,13 @@ def _canonical_descending_rank(
     )
 
 
+def prefix_frequency(frame: pd.DataFrame, config: GateConfig) -> dict[int, int]:
+    """Count native prefix appearances on the frozen historical query set."""
+    native = compose_base_score(frame, config)
+    rank = _canonical_descending_rank(native, "base_score")
+    return native.loc[rank.lt(config.top_k), "product_id"].value_counts().to_dict()
+
+
 def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd.DataFrame:
     required = {
         "dense_score",
@@ -163,6 +192,18 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
         result,
         "base_score",
     )
+    frontier = (
+        config.promotion_mode == "boundary_entry_only"
+        and config.max_promotions_per_query == 1
+        and "base_ranker" in result
+        and result.base_ranker.isin([FRONTIER_RANKER, CATALOG_RANKER]).all()
+    )
+    if frontier:
+        if result.base_ranker.eq(CATALOG_RANKER).all() and "prefix_count" in result:
+            result = balance_exposure(result, config.top_k, config.promotion_window)
+            result["base_rank"] = _canonical_descending_rank(result, "base_score")
+        else:
+            result["base_score"] = frontier_scores(result, config.top_k, config.promotion_window)
     if config.promotion_mode == "boundary_entry_only":
         in_promotion_window = result["base_rank"].gt(config.top_k) & result["base_rank"].le(
             config.top_k + config.promotion_window
@@ -175,14 +216,7 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
     protected = pd.Series(False, index=result.index)
     fit_rejected = pd.Series(False, index=result.index)
     boundary_entry_rejected = pd.Series(False, index=result.index)
-    frontier = (
-        config.promotion_mode == "boundary_entry_only"
-        and config.max_promotions_per_query == 1
-        and "base_ranker" in result
-        and result.base_ranker.eq(CATALOG_RANKER).all()
-    )
     if frontier:
-        result["base_score"] = frontier_scores(result, config.top_k, config.promotion_window)
         # Even custom budgets cannot admit a reserve or cross the stable prefix.
         proposed_boost = np.minimum(proposed_boost, FRONTIER_WIDTH)
         query = result["query_id"]
@@ -229,7 +263,7 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
         )
         selected.loc[chosen_index] = True
 
-    if config.promotion_mode == "boundary_entry_only":
+    if config.promotion_mode == "boundary_entry_only" and selected.any():
         tentative_score = result["base_score"] + np.where(
             selected,
             proposed_boost,
@@ -250,6 +284,8 @@ def apply_coverage_overreach_gate(frame: pd.DataFrame, config: GateConfig) -> pd
         if not np.isfinite(floor).all() or floor.nunique() > 1 or (floor < 0).any():
             raise ValueError("Invalid catalog promotion floor")
         budget_rejected = selected & transfer_priority(result).lt(floor)
+        if "budget_reserve" in result and has_exposure_budget(result):
+            budget_rejected &= ~result.budget_reserve.eq(1)
         selected &= ~budget_rejected
     result["boundary_entry_rejected"] = boundary_entry_rejected
     result["qrsbt_boost"] = np.where(selected, proposed_boost, 0.0)

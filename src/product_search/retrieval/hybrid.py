@@ -29,6 +29,7 @@ def hybrid_retrieve(
     lexical_weight: float = 0.45,
     dense_weight: float = 0.55,
     catalog_expansion: bool = False,
+    category_depth: int = 10,
 ) -> pd.DataFrame:
     """Retrieve lexical and dense candidates, optionally extending the original list.
 
@@ -44,10 +45,17 @@ def hybrid_retrieve(
     )
     if not catalog_expansion or primary.empty:
         return primary
+    history = {}
+    attributes = {}
+    if cutoff_block is not None and getattr(bm25, "history_cutoff_", None) == cutoff_block:
+        history = bm25.category_history_
+        attributes = getattr(bm25, "attribute_history_", {})
+    key = " ".join(query.casefold().split())
     return _expand_catalog(
         query, products, primary, candidate_k, cutoff_block,
         dict(zip(map(int, bm25.product_ids_), lexical, strict=True)),
         dict(zip(map(int, dense.product_ids_), semantic, strict=True)),
+        history.get(key), category_depth, attributes.get(key),
     )
 
 
@@ -59,8 +67,11 @@ def _expand_catalog(
     cutoff: int | None,
     lexical: dict[int, float],
     semantic: dict[int, float],
+    history_category: str | None = None,
+    category_depth: int = 10,
+    history_attribute: str | None = None,
 ) -> pd.DataFrame:
-    """Append category matches without changing the hybrid scores or the query anchor."""
+    """Append catalog matches while preserving hybrid scores and prefix order."""
     fields = ["category", "attribute", "brand", "model"]
     tokens = _tokens(query)
     if not tokens or not set(fields).issubset(products):
@@ -78,6 +89,19 @@ def _expand_catalog(
         if brand and model and brand <= tokens and model <= tokens
     ]
     category_hint, attribute_hint = resolved[0] if len(resolved) == 1 else (None, None)
+    historical = _tokens(history_category)
+    # A model code can span several categories or refer to an item that
+    # has yet to launch. Preserve explicit categories and exact matches.
+    explicit = {cat for cat, *_ in catalog.values() if cat and cat <= tokens}
+    use_history = bool(historical) and (not explicit or len(explicit) > 1 and historical in explicit)
+    if use_history:
+        depth = sum(catalog[pid][0] == historical for pid in primary.product_id)
+        conflict = catalog[primary.iloc[0].product_id][0] != historical
+        use_history = conflict or depth < category_depth or len(explicit) > 1
+    if use_history:
+        if historical != category_hint:
+            attribute_hint = None
+        category_hint = historical
     seen = set(primary.product_id)
     extra = []
     for pid, (category, attribute, brand, model) in catalog.items():
@@ -91,6 +115,22 @@ def _expand_catalog(
         model_match = bool(model) and model <= tokens
         brand_match = bool(brand) and brand <= tokens
         extra.append((not attr_match, not model_match, not brand_match, -lexical[pid], -semantic[pid], pid))
+    if use_history:
+        # Resolve the anchor independently of the original retrieval scores.
+        selected = [*primary.product_id, *(row[-1] for row in sorted(extra)[:limit])]
+        peers = [pid for pid in selected if catalog[pid][0] == historical]
+        if peers:
+            exact = [
+                pid for pid in peers
+                if all(field and field <= tokens for field in catalog[pid][2:])
+            ]
+            prior = _tokens(history_attribute)
+            supported = [
+                pid for pid in peers
+                if not resolved and not explicit and prior and catalog[pid][1] == prior
+            ]
+            anchor = (exact or supported or peers)[0]
+            primary = primary.assign(query_anchor_product_id=anchor)
     if not extra:
         return primary
     ids = [row[-1] for row in sorted(extra)[:limit]]
@@ -102,6 +142,8 @@ def _expand_catalog(
         "candidate_source": "catalog",
         "retrieval_score": primary.retrieval_score.min() * np.arange(len(ids), 0, -1) / (len(ids) + 1),
     })
+    if "query_anchor_product_id" in primary:
+        tail["query_anchor_product_id"] = primary.iloc[0].query_anchor_product_id
     return pd.concat([primary, tail], ignore_index=True)
 
 

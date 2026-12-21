@@ -81,6 +81,9 @@ class QRSBT:
     ) -> "QRSBT":
         # A fitted exposure budget belongs to one catalog and its history.
         self.__dict__.pop("promotion_floor_", None)
+        self.__dict__.pop("exposure_", None)
+        self.__dict__.pop("first_clicks_", None)
+        self.__dict__.pop("budget_reserve_", None)
         self.products_ = products.set_index("product_id").copy()
         self.queries_ = queries.set_index("query_id").copy()
         dense_ids = np.asarray(dense_product_ids, dtype=int)
@@ -485,6 +488,34 @@ class QRSBT:
         reference = self._prepare_reference(placeholder, behavior_reference)
         return self._reference_cache(reference)
 
+    def fit_exposure(self, prefix: dict, history: pd.DataFrame, *, cutoff: int) -> None:
+        """Freeze demand on prior queries, with no request-batch statistics."""
+        if not history.time_block.lt(cutoff).all():
+            raise ValueError("Exposure history must precede the cutoff")
+        first = history.loc[history.position.eq(1)].reset_index(drop=True)
+        key = first.query_text.str.casefold().str.split().str.join(" ")
+        self.exposure_ = (prefix.copy(), first.groupby([key, "product_id"]).size().to_dict())
+        self.first_clicks_ = {}
+        if "clicked" in first:
+            clicks = first.loc[first.clicked.eq(1)]
+            self.first_clicks_ = clicks.groupby([key, "product_id"]).time_block.nunique().to_dict()
+
+    def set_prefix_frequency(self, prefix: dict[int, int]) -> None:
+        """Set the prefix counts after ranking with frozen first-position history."""
+        self.exposure_ = (prefix.copy(), self.exposure_[1])
+
+    def attach_exposure(self, frame: pd.DataFrame) -> None:
+        if hasattr(self, "exposure_"):
+            prefix, history = self.exposure_
+            text = frame.query_text.str.casefold().str.split().str.join(" ")
+            frame["prefix_count"] = frame.product_id.map(prefix).fillna(0)
+            keys = list(zip(text, frame.product_id, strict=True))
+            frame["past_first"] = [history.get(key, 0) for key in keys]
+            if hasattr(self, "first_clicks_"):
+                frame["first_click_blocks"] = [self.first_clicks_.get(key, 0) for key in keys]
+            if hasattr(self, "budget_reserve_"):
+                frame["budget_reserve"] = [int(key in self.budget_reserve_) for key in keys]
+
     def transfer(
         self,
         frame: pd.DataFrame,
@@ -647,6 +678,7 @@ class QRSBT:
                 outputs["qrsbt_dispersion"][global_i] = dispersion
                 outputs["qrsbt_transfer_source"][global_i] = "catalog_substitute_shrunk"
 
+        self.attach_exposure(base)
         if hasattr(self, "promotion_floor_"):
             base["promotion_floor"] = self.promotion_floor_
         return pd.concat([base, pd.DataFrame(outputs)], axis=1)

@@ -7,20 +7,52 @@ from sklearn.model_selection import StratifiedKFold
 
 
 def generate_known_propensity_lab(
-    seed: int = 42, n: int = 5000, n_actions: int = 5
+    seed: int = 42, n: int = 5000, n_actions: int = 5, *, additional_rows: int = 0
 ) -> pd.DataFrame:
+    """Extend the original log with independent contexts under the same policies.
+
+    Increasing n itself would change the two weight matrices. Keep n fixed
+    when collecting additional rows and preserve the original sample prefix.
+    """
+    if additional_rows < 0:
+        raise ValueError("additional_rows must be nonnegative")
     rng = np.random.default_rng(seed)
     x = rng.normal(size=(n, 3))
     action_weights = rng.normal(scale=0.7, size=(n_actions, 3))
     reward_weights = rng.normal(scale=0.8, size=(n_actions, 3))
+    original = _sample_log(x, action_weights, reward_weights, rng, rng)
+    if not additional_rows:
+        return original
+    streams = np.random.SeedSequence(seed, spawn_key=(1,)).spawn(3)
+    contexts, actions, rewards = map(np.random.default_rng, streams)
+    tail = _sample_log(
+        contexts.normal(size=(additional_rows, x.shape[1])),
+        action_weights, reward_weights, actions, rewards,
+    )
+    arrays = {
+        key: np.concatenate([value, tail.attrs[key]])
+        for key, value in original.attrs.items()
+    }
+    original.attrs.clear()
+    tail.attrs.clear()
+    combined = pd.concat([original, tail], ignore_index=True)
+    combined.attrs.update(arrays)
+    return combined
+
+
+def _sample_log(
+    x: np.ndarray, action_weights: np.ndarray, reward_weights: np.ndarray,
+    action_rng: np.random.Generator, reward_rng: np.random.Generator,
+) -> pd.DataFrame:
+    n, n_actions = len(x), len(action_weights)
     logging_logits = x @ action_weights.T
     logging_prob = _softmax(logging_logits / 1.3)
     candidate_logits = logging_logits + 0.55 * (x @ reward_weights.T)
     candidate_prob = _softmax(candidate_logits / 0.9)
-    actions = np.array([rng.choice(n_actions, p=p) for p in logging_prob])
+    actions = np.array([action_rng.choice(n_actions, p=p) for p in logging_prob])
     reward_prob_all = 1 / (1 + np.exp(-(x @ reward_weights.T)))
     rewards = np.array(
-        [rng.random() < reward_prob_all[i, a] for i, a in enumerate(actions)], dtype=float
+        [reward_rng.random() < reward_prob_all[i, a] for i, a in enumerate(actions)], dtype=float
     )
     rows = pd.DataFrame(x, columns=["x0", "x1", "x2"])
     rows["action"] = actions

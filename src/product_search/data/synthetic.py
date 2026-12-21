@@ -35,6 +35,7 @@ def generate_synthetic_bundle(
     n_users: int = 160,
     n_time_blocks: int = 8,
     impressions_per_query_time: int = 18,
+    future_seed: int | None = None,
 ) -> SyntheticBundle:
     rng = np.random.default_rng(seed)
     categories = list(CATEGORIES)
@@ -125,6 +126,9 @@ def generate_synthetic_bundle(
     interaction_rows = []
     item_popularity = np.zeros(n_products, dtype=float)
     for time_block in range(n_time_blocks):
+        # Optional independent diagnostic. Every pre-audit draw stays fixed.
+        if future_seed is not None and time_block == n_time_blocks - 1:
+            rng = np.random.default_rng(np.random.SeedSequence([seed, future_seed]))
         for query in queries.itertuples(index=False):
             available = products[products.launch_block <= time_block].copy()
             rel = relevance[relevance.query_id == query.query_id][["product_id", "relevance"]]

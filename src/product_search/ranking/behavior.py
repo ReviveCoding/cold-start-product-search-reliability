@@ -8,6 +8,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+from .slate import SlateResponse
+
 
 @dataclass
 class TemporalCalibratedBehaviorModel:
@@ -24,6 +26,7 @@ class TemporalCalibratedBehaviorModel:
         label: str = "clicked",
     ) -> "TemporalCalibratedBehaviorModel":
         self.features_ = list(features)
+        self.__dict__.pop("response_", None)
         self.base_model_ = Pipeline(
             [
                 ("scale", StandardScaler()),
@@ -58,8 +61,19 @@ class TemporalCalibratedBehaviorModel:
             self.calibrator_ = calibrator
         return self
 
+    def fit_response(self, train: pd.DataFrame, validation: pd.DataFrame) -> None:
+        self.response_ = SlateResponse().fit(train, validation)
+        self.features_ = list(dict.fromkeys([*self.features_, *self.response_.features_]))
+
     def predict_proba(self, frame: pd.DataFrame) -> np.ndarray:
-        base_probability = self.base_model_.predict_proba(frame[self.features_].fillna(0))[:, 1]
+        if hasattr(self, "response_"):
+            return self.response_.predict_proba(frame)
+        return self.preference(frame)
+
+    def preference(self, frame: pd.DataFrame) -> np.ndarray:
+        """Retain the position-independent native preference for catalog fusion."""
+        features = list(self.base_model_.feature_names_in_)
+        base_probability = self.base_model_.predict_proba(frame[features].fillna(0))[:, 1]
         if self.calibrator_ is None:
             calibrated = base_probability
         else:
@@ -70,4 +84,6 @@ class TemporalCalibratedBehaviorModel:
         return np.column_stack([1 - calibrated, calibrated])
 
     def predict_uncalibrated(self, frame: pd.DataFrame) -> np.ndarray:
+        if hasattr(self, "response_"):
+            return self.response_.predict_uncalibrated(frame)
         return self.base_model_.predict_proba(frame[self.features_].fillna(0))[:, 1]

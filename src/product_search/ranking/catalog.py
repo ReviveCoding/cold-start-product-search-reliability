@@ -7,7 +7,8 @@ import pandas as pd
 
 ORDINAL_RANKER = "catalog-ordinal-v1"
 MARGIN_RANKER = "catalog-margin-v2"
-CATALOG_RANKER = "catalog-frontier-v3"
+FRONTIER_RANKER = "catalog-frontier-v3"
+CATALOG_RANKER = "catalog-exposure-v4"
 # The fixed width keeps the base independent of the transfer budget.
 FRONTIER_WIDTH = 0.015
 
@@ -45,10 +46,15 @@ def catalog_base_score(
         versions = frame["base_ranker"]
         legacy = versions.eq(ORDINAL_RANKER).fillna(False).all()
         if versions.nunique(dropna=False) > 1 or not versions.isin(
-            [ORDINAL_RANKER, MARGIN_RANKER, CATALOG_RANKER]
+            [ORDINAL_RANKER, MARGIN_RANKER, FRONTIER_RANKER, CATALOG_RANKER]
         ).all():
             raise ValueError("Mixed or unsupported base ranker in snapshot")
 
+    # Visibility is slate dependent. Use the native preference for ranking
+    # so adding a reserve cannot change a peer's preference estimate.
+    preference = (
+        "native_preference" if "native_preference" in frame else "behavior_score"
+    )
     level, broad = _fit_levels(frame)
     peers = [frame.query_id, level]
 
@@ -63,12 +69,12 @@ def catalog_base_score(
     # On broad category searches, ranking a small difference in click probability
     # as a large percentile gap can amplify the feedback from early clicks.
     if legacy:
-        probability = (frame.behavior_score + frame.smoothed_ctr) / 2
+        probability = (frame[preference] + frame.smoothed_ctr) / 2
     else:
         # Give the temporally calibrated estimate more weight than item CTR,
         # which can be based on just a few prior impressions.
-        probability = (2 * frame.behavior_score + frame.smoothed_ctr) / 3
-    conditional = (balanced("behavior_score") + balanced("smoothed_ctr")) / 2
+        probability = (2 * frame[preference] + frame.smoothed_ctr) / 3
+    conditional = (balanced(preference) + balanced("smoothed_ctr")) / 2
     behavior = probability.where(broad, conditional)
     utility = (semantic_weight * semantic + behavior_weight * behavior) / (
         semantic_weight + behavior_weight
@@ -110,31 +116,98 @@ def frontier_scores(frame: pd.DataFrame, top_k: int, window: int) -> pd.Series:
     calculation. The ordering within a query is preserved, including the
     canonical tie break used to construct base_rank.
     """
-    query = frame["query_id"]
-    rank = frame["base_rank"]
-    score = frame["base_score"]
-    incumbent = frame.loc[rank.eq(top_k)].set_index("query_id")
-    cutoff = query.map(incumbent.base_score)
-    peer = (
-        rank.gt(top_k)
-        & rank.le(top_k + window)
-        & frame.catalog_fit_level.eq(query.map(incumbent.catalog_fit_level))
-    )
-    gap = (cutoff - score).clip(lower=0.0)
-    advantage = (frame.behavior_score - query.map(incumbent.behavior_score)).clip(lower=0.0)
-    # Preserve half the native gap. The other half can shrink when the
-    # calibrated estimate disagrees with the order. A suffix minimum makes
-    # this residual nondecreasing down the list, even under disagreement.
-    residual = (0.5 * gap - 0.35 / 3 * advantage).clip(lower=0.0).where(peer, np.inf)
-    descending = rank.sort_values(ascending=False, kind="stable").index
-    envelope = residual.loc[descending].groupby(query, sort=False).cummin().reindex(frame.index)
-    distance = 0.5 * gap + envelope
+    # A query has one boundary. Work on its ordered row positions directly
+    # to avoid materializing joins and full-frame index realignments per request.
+    rank = frame.base_rank.to_numpy()
+    score = frame.base_score.to_numpy(dtype=float)
+    signal = "native_preference" if "native_preference" in frame else "behavior_score"
+    preference = frame[signal].to_numpy()
+    tier = frame.catalog_fit_level.to_numpy()
+    adjusted = score.copy()
+    for rows in frame.groupby("query_id", sort=False).indices.values():
+        if len(rows) < top_k:
+            continue
+        ordered = rows[np.argsort(rank[rows])]
+        head, last = ordered[:top_k - 1], ordered[top_k - 1]
+        adjusted[head] = 1.0 - (rank[head] - 1) / (2.0 * top_k)
+        adjusted[last] = 0.375
+        tail = ordered[top_k:]
+        adjusted[tail] *= 0.10
+        window_rows = tail[:window]
+        peers = window_rows[tier[window_rows] == tier[last]]
+        gap = np.maximum(score[last] - score[peers], 0.0)
+        advantage = np.maximum(preference[peers] - preference[last], 0.0)
+        # Preserve half the gap and a nondecreasing residual down the list.
+        residual = np.maximum(0.5 * gap - 0.35 / 3 * advantage, 0.0)
+        distance = 0.5 * gap + np.minimum.accumulate(residual[::-1])[::-1]
+        near = distance <= FRONTIER_WIDTH
+        adjusted[peers[near]] = 0.375 - distance[near]
+    return pd.Series(adjusted, index=frame.index, name="base_score")
 
-    # Reserve the upper half for the prefix. Use the catalog priors as
-    # anchors for the boundary and the remaining items. The band width is
-    # part of the model and stays fixed throughout boost sensitivity runs.
-    adjusted = 0.10 * score
-    adjusted = adjusted.mask(peer & distance.le(FRONTIER_WIDTH), 0.375 - distance)
-    adjusted = adjusted.mask(rank.eq(top_k), 0.375)
-    adjusted = adjusted.mask(rank.lt(top_k), 1.0 - (rank - 1) / (2.0 * top_k))
-    return adjusted.where(cutoff.notna(), score)
+
+def protect_incumbent(frame: pd.DataFrame, rank: pd.Series, top_k: int) -> np.ndarray:
+    """Keep a repeatedly clicked boundary item in the native warm prefix."""
+    score = frame.base_score.to_numpy(copy=True)
+    blocks = frame.first_click_blocks.to_numpy()
+    strong = (blocks >= 2) & (2 * blocks > frame.past_first.to_numpy())
+    if not strong.any():
+        return score
+    warm = frame.zero_history.to_numpy() == 0
+    tier = frame.catalog_fit_level.to_numpy()
+    order = rank.to_numpy()
+    for rows in frame.groupby("query_id", sort=False).indices.values():
+        ordered = rows[np.argsort(order[rows])]
+        if len(ordered) < top_k:
+            continue
+        last = ordered[top_k - 1]
+        if warm[last] and strong[last] and tier[last] >= 2:
+            prefix = ordered[:top_k - 1]
+            peers = prefix[
+                warm[prefix] & (tier[prefix] == tier[last]) & (blocks[prefix] == 0)
+            ]
+            if len(peers):
+                other = peers[-1]
+                # An equal score would let the product-id tie break move a
+                # third item across the boundary, including a cold item.
+                if any(np.count_nonzero(score[rows] == score[i]) > 1 for i in (last, other)):
+                    continue
+                score[last], score[other] = score[other], score[last]
+    return score
+
+
+def balance_exposure(frame: pd.DataFrame, top_k: int, window: int) -> pd.DataFrame:
+    """Choose a warm peer before checking any candidate's transfer eligibility.
+
+    Keep the native prefix. Within a matched tier, favor a warm item with
+    fewer past first impressions and fewer other prefix appearances. Only
+    the first native cold peer inside the original window can challenge it.
+    """
+    # Index by row position so batch and single-request paths share one
+    # tie break and avoid building temporary query-to-product joins.
+    rank = frame.base_rank.to_numpy()
+    tier = frame.catalog_fit_level.to_numpy()
+    cold = frame.zero_history.to_numpy() == 1
+    prefix = frame.prefix_count.to_numpy()
+    first = frame.past_first.to_numpy()
+    pressure = prefix.astype(float, copy=True)
+    score = frontier_scores(frame, top_k, window).to_numpy(copy=True)
+    head = rank < top_k
+    score[head] = 0.65 + 0.20 * (top_k - 1 - rank[head]) / top_k
+    for rows in frame.groupby("query_id", sort=False).indices.values():
+        if len(rows) < top_k:
+            continue
+        tail = rows[np.argsort(rank[rows])][top_k - 1:]
+        incumbent = tail[0]
+        if cold[incumbent] or tier[incumbent] < 2:
+            continue
+        peers = tail[tier[tail] == tier[incumbent]]
+        warm = peers[~cold[peers]][:top_k]
+        winner = warm[np.lexsort((rank[warm], prefix[warm], first[warm]))[0]]
+        pressure[rows] += prefix[winner] + first[winner]
+        challengers = peers[cold[peers] & (rank[peers] <= top_k + window)]
+        if len(challengers):
+            challenger = challengers[0]
+            score[tail] = 0.10 / (1 + 0.005 * rank[tail])
+            score[winner] = 0.375
+            score[challenger] = 0.375 - 0.01 * (rank[challenger] - top_k) / window
+    return frame.assign(base_score=score, exposure_pressure=pressure, native_rank=rank)
