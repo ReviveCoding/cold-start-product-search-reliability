@@ -64,10 +64,12 @@ The implementation combines time-aware retrieval, semantic ranking, calibrated b
 
 The [catalog ranking study](docs/catalog_ranking.md) documents the original
 recall expansion and ordinal ranker. The [traffic replay study](docs/traffic_stability.md)
-evaluates the current score margins with the same Q-RSBT policy. All 29 local
-smoke checks passed. Cold NDCG@10 rose by 0.01629 and warm NDCG@10 fell by
-0.00913 relative to the new base. All 30 traffic replays had positive utility
-p10 on the fixed catalog. Changing the catalog still produced losses.
+tracks the v2 score margins. The [catalog transfer study](docs/catalog_transfer.md)
+evaluates v3 on the local CPU. All 29 smoke checks passed on seed 42.
+Cold NDCG@10 rose by 0.01629 and warm NDCG@10 fell by 0.00913 relative to
+the same catalog's base. Utility delta p10 was positive on all 30 fixed-catalog
+traffic replays and nonnegative on 78 replays across 26 changed catalogs.
+Some changed catalogs missed other guardrails and need separate qualification.
 The V5 decision on personalized placement remains unchanged.
 
 ## Smoke qualification history

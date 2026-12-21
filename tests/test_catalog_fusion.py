@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from product_search.policy.gate import GateConfig, compose_base_score
-from product_search.ranking.catalog import CATALOG_RANKER, ORDINAL_RANKER
+from product_search.ranking.catalog import CATALOG_RANKER, MARGIN_RANKER, ORDINAL_RANKER
 from product_search.ranking.context import infer_intent, with_rank_context
 
 
@@ -61,7 +61,7 @@ def test_archived_frames_use_original_percentiles_and_mixed_profiles_fail():
     scores = compose_base_score(old, GateConfig())
     expected = .65 * old.semantic_rank_score.rank(pct=True) + .35 * old.behavior_score.rank(pct=True)
     pd.testing.assert_series_equal(scores.base_score, expected, check_names=False)
-    for incorrect in ("other", None, ORDINAL_RANKER):
+    for incorrect in ("other", None, ORDINAL_RANKER, MARGIN_RANKER):
         mixed = frame.copy()
         mixed.loc[0, "base_ranker"] = incorrect
         with pytest.raises(ValueError, match="base ranker"):
@@ -72,6 +72,8 @@ def test_category_scoring_preserves_small_probability_differences():
     frame, _ = _fixture("running shoes")
     result = compose_base_score(frame, GateConfig())
     assert result.base_ranker.eq(CATALOG_RANKER).all()
+    prior = compose_base_score(frame.assign(base_ranker=MARGIN_RANKER), GateConfig())
+    pd.testing.assert_series_equal(result.base_score, prior.base_score, check_exact=True)
     assert result.behavior_component.tolist() == (
         (2 * frame.behavior_score + frame.smoothed_ctr) / 3
     ).tolist()

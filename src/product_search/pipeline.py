@@ -17,6 +17,7 @@ from .features import (
     build_temporal_behavior_features,
     build_temporal_product_behavior_reference,
 )
+from .policy.budget import fit_promotion_floor
 from .policy.gate import GateConfig, apply_coverage_overreach_gate
 from .provenance import atomic_joblib_dump, atomic_write_csv, atomic_write_json
 from .ranking.behavior import TemporalCalibratedBehaviorModel
@@ -374,8 +375,6 @@ def run_model_stage(config: ProjectConfig) -> dict:
         frame["behavior_score_uncalibrated"] = behavior_model.predict_uncalibrated(frame)
         frame["behavior_score"] = behavior_model.predict_proba(frame)[:, 1]
     gate_config = _gate_config(raw)
-    logged_test = apply_coverage_overreach_gate(logged_test, gate_config)
-    future_audit = apply_coverage_overreach_gate(future_audit, gate_config)
     stage("temporally_calibrated_behavior_model")
 
     candidates, behavior_snapshot = build_candidate_snapshot(
@@ -395,6 +394,24 @@ def run_model_stage(config: ProjectConfig) -> dict:
     candidates = with_rank_context(candidates, release_products)
     candidates["semantic_rank_score"] = lambdamart.predict(candidates)
     candidates["behavior_score"] = behavior_model.predict_proba(candidates)[:, 1]
+    if (
+        gate_config.promotion_mode == "boundary_entry_only"
+        and gate_config.max_promotions_per_query == 1
+    ):
+        fields = ["query_id", "product_id", "time_block", "relevance"]
+        history = pd.concat([train[fields], validation[fields]], ignore_index=True)
+        prior_queries = candidates.query_id.isin(history.query_id)
+        unlabeled = candidates.loc[prior_queries].drop(
+            columns=["relevance", "judged", "relation", "attribute_compatible"]
+        )
+        proposals = apply_coverage_overreach_gate(unlabeled, gate_config)
+        qrsbt.promotion_floor_ = fit_promotion_floor(
+            proposals, history, cutoff=test_block, top_k=gate_config.top_k
+        )
+        for frame in (logged_test, future_audit, candidates):
+            frame["promotion_floor"] = qrsbt.promotion_floor_
+    logged_test = apply_coverage_overreach_gate(logged_test, gate_config)
+    future_audit = apply_coverage_overreach_gate(future_audit, gate_config)
     candidates = apply_coverage_overreach_gate(candidates, gate_config)
     stage("full_corpus_candidate_ranking")
 
