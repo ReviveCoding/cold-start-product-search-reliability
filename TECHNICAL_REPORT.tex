@@ -1,0 +1,192 @@
+% Build with pdfLaTeX. All tables and references are embedded.
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,mathpazo}
+\usepackage[scaled=.92]{helvet}
+\usepackage{courier,geometry,booktabs,tabularx,xcolor,graphicx,hyperref}
+\geometry{top=1.08in,bottom=1.02in,left=1.04in,right=1.04in,headheight=16pt,headsep=23pt,footskip=34pt}
+\definecolor{Ink}{HTML}{162F46}
+\definecolor{Teal}{HTML}{006E68}
+\definecolor{Mist}{HTML}{EDF5F3}
+\definecolor{Muted}{HTML}{455D6A}
+\hypersetup{pdftitle={Cold-start ranking after the first click},pdfauthor={Jinwoo Bae},colorlinks=true,urlcolor=Teal,linkcolor=Teal,pdfdisplaydoctitle=true}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.28}
+\setlength{\tabcolsep}{4.5pt}
+\raggedbottom
+\setlength{\emergencystretch}{3em}
+\newcommand{\sub}[1]{\par\medskip{\large\bfseries\sffamily\color{Ink}#1\par}\nobreak}
+\newcommand{\kicker}[1]{{\sffamily\bfseries\small\color{Teal}#1\par}\nobreak}
+\newcommand{\chaptertitle}[2]{\newpage\pdfbookmark[0]{#2}{part\thepage}\kicker{#1}\vspace{1pt}{\raggedright\color{Ink}\sffamily\fontsize{21}{24}\selectfont\bfseries #2\par}\vspace{5pt}}
+\newcommand{\mathline}[1]{\par\begingroup
+\setlength{\fboxsep}{9pt}\sbox0{$\displaystyle #1$}
+\colorbox{Mist}{\makebox[\dimexpr\linewidth-2\fboxsep\relax][c]{\color{Ink}\ifdim\wd0>.92\linewidth\resizebox{.92\linewidth}{!}{\usebox0}\else\usebox0\fi}}\par\endgroup}
+\newcommand{\entry}[2]{\par\noindent\hangindent=2.7em\hangafter=1\makebox[2.7em][l]{\textsf{\bfseries\color{Muted}#1}}#2\par}
+\makeatletter
+\def\ps@research{\def\@oddhead{\hbox to\textwidth{\color{Teal}\rule{15pt}{3pt}\hspace{7pt}\small\sffamily\bfseries RESEARCH\hfill\color{Muted}\footnotesize cold-start-product-search-reliability}}
+\def\@oddfoot{\hbox to\textwidth{\sffamily\footnotesize\color{Muted}Jinwoo Bae\hfill Technical report\quad\textcolor{Teal}{\bfseries\thepage}}}
+\let\@evenhead\@oddhead\let\@evenfoot\@oddfoot}
+\makeatother
+\pagestyle{research}
+\begin{document}
+\color{Ink}
+\linespread{1.075}\selectfont
+
+
+\pdfbookmark[0]{Cold-start ranking after the first click}{opening}
+
+\kicker{01\quad RESEARCH QUESTION}
+
+{\raggedright\fontsize{25}{28}\selectfont\sffamily\bfseries Cold-start ranking after the first click\par}
+
+{\small\sffamily Jinwoo Bae\quad\textcolor{Muted}{25 December 2026}\par}
+
+\textcolor{Teal}{\rule{\linewidth}{.9pt}}
+
+A small rank change can determine which product earns its first click. That click affects later searches, including queries the promotion rule never touched. The catalog transfer study isolates this feedback by replaying policies on common simulated traffic.
+
+\sub{Main finding}
+
+A conservative transfer rule changes which items become visible. The first feedback update can be larger than the entire transfer adjustment. A replay that holds later click histories fixed misses that channel.
+
+\sub{Information and intervention}
+
+Q-RSBT estimates behavioral evidence from query-compatible substitutes available at the scoring cutoff. It shrinks uncertain estimates toward category priors. The frontier ranker groups compatibility scores to the nearest thousandth and prioritizes a lower estimate of transfer value within groups. A fitted threshold targets mean displacement of 0.0095 with ties kept together. The budget is approximate. Queries without a positive warm ideal supply no calibration evidence.
+
+In the earlier traffic study a first click added 0.0277 to 0.0416 to later scores. Even the lower end exceeded the maximum transfer of 0.01275. On 111 losing v2 pairs, immediate changes contributed +78 utility units and subsequent feedback contributed \ensuremath{-}1,198. This decomposition conditions on losing pairs and cannot estimate average utility.
+
+\medskip
+
+\par\begingroup\sffamily\footnotesize\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.36\dimexpr\linewidth-18pt\relax}>{\raggedright\arraybackslash}p{0.4\dimexpr\linewidth-18pt\relax}>{\raggedright\arraybackslash}p{0.24\dimexpr\linewidth-18pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Comparison & \bfseries\color{Teal} Endpoint & \bfseries\color{Teal} Study scope \\
+\midrule
+Gated transfer versus base ranking & Ten-day paired utility & Synthetic catalogs \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+\vfill{\small\sffamily\color{Muted}Source revision\quad\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/tree/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e}{\texttt{d057bb5d2c9a}}\hfill Recorded evidence \enspace 2\quad Analysis \enspace 3\quad Audit \enspace 4\par}
+
+\normalsize
+
+\chaptertitle{02\quad EVIDENCE}{Experimental record}
+
+\begingroup 
+
+\sub{Paired catalog replay}
+
+Sum ten days of utility within each arm, then subtract base from gated for the same scenario and replication. Three scenarios and 30 replications yield 90 differences per run.
+
+\par\begingroup\sffamily\footnotesize\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\dimexpr\linewidth-27pt\relax}>{\raggedright\arraybackslash}p{0.27\dimexpr\linewidth-27pt\relax}>{\raggedright\arraybackslash}p{0.29\dimexpr\linewidth-27pt\relax}>{\raggedright\arraybackslash}p{0.28\dimexpr\linewidth-27pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Catalog & \bfseries\color{Teal} Utility p10, v2 to v3 & \bfseries\color{Teal} Losing pairs, v2 to v3 & \bfseries\color{Teal} v3 cold NDCG change \\
+\midrule
+101 & \ensuremath{-}3.3 to 0 & 14 to 1 & +0.008677 \\
+104 & \ensuremath{-}17.3 to 0 & 30 to 0 & +0.005465 \\
+106 & \ensuremath{-}7.0 to +3 & 17 to 0 & +0.008502 \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+These examples show why a zero tenth percentile can coexist with individual losses. Across catalogs 101 through 106, the reported loss counts sum to 111 for v2 and two for v3.
+
+\sub{Numerical check}
+
+\mathline{78-1198=-1120,\qquad 111-2=109}
+
+The second contrast counts fewer losing simulations. It says nothing about the size of those losses. The first sum describes their magnitude on the earlier selected subset. Both are needed to investigate feedback.
+
+\endgroup
+
+\chaptertitle{03\quad ANALYSIS}{How a first click can reverse the initial ordering}
+
+Write $d$ for the initial score lead of a warm item and $a$ for the transfer bonus to a cold competitor. A first click adds $b$ to that competitor. Consider a local comparison with all remaining score terms and the warm score fixed.
+
+\sub{Proposition}
+
+The first click reverses a strict warm lead when the initial gap lies in an interval whose length equals the feedback increment.
+
+\mathline{a<d<a+b,\qquad a=0.01275,\qquad b\in[0.0277,0.0416].}
+
+\textbf{Derivation.} The cold item initially trails by $d-a$. Following the click it leads by $a+b-d$. Both expressions are positive exactly on the displayed interval. Equalities require the tie rule. The interval describes a possible reversal conditional on exposure and a click. It gives no estimate of how often cold items receive that exposure.
+
+\sub{Sensitivity to assumptions}
+
+\par\begingroup\sffamily\small\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\dimexpr\linewidth-18pt\relax}>{\raggedright\arraybackslash}p{0.32\dimexpr\linewidth-18pt\relax}>{\raggedright\arraybackslash}p{0.34\dimexpr\linewidth-18pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Initial gap & \bfseries\color{Teal} Cold lead, low click & \bfseries\color{Teal} Cold lead, high click \\
+\midrule
+0.015 & 0.02545 & 0.03935 \\
+0.025 & 0.01545 & 0.02935 \\
+0.04 & 0.00045 & 0.01435 \\
+0.045 & \ensuremath{-}0.00455 & 0.00935 \\
+0.055 & \ensuremath{-}0.01455 & \ensuremath{-}0.00065 \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+The calculations use the largest recorded transfer. At a gap of 0.045 the sign depends on feedback magnitude. In the losing subset the two measured contributions sum to a loss of 1,120 utility units. That selected subset cannot identify the expected effect of changing the bonus.
+
+\chaptertitle{04\quad VERIFICATION}{Dependence within a group}
+
+\kicker{Audit unit\quad scenario and replication}
+
+Preserve initial inventory and demand draws across each pair. Rebuild ranks after every exposure using only the clicks visible to that arm. Verify that the ten daily differences sum to each replication total. Check losses on unselected runs as well as the tail diagnostic.
+
+\sub{Statistical considerations}
+
+When several observations share the same source, the independent sampling unit can be much larger than a row. For a paired comparison let $S_g$ be the sum of signed differences within group $g$ and $N_g$ the number of eligible rows. The row-weighted target and the equal-group target are
+
+\mathline{\widehat D_r=\frac{\sum_g S_g}{\sum_g N_g},\qquad \widehat D_g=\frac1G\sum_g\frac{S_g}{N_g}.}
+
+The first estimates a change for a typical row. The second gives each source equal influence regardless of its length. When a study specifies one target, the other is a sensitivity analysis. Equal-sized groups make the two estimates coincide.
+
+For a paired cluster bootstrap, sample group identifiers with replacement. Copy all observations of the selected group into both arms with the same multiplicity. Recompute the complete statistic within each draw, including any ratio or class average. A rowwise draw would detach measurements that share circumstances. With only a few independent groups, report individual differences and the result of omitting each group.
+
+\sub{Catalog verification}
+
+Use the paired replay in the catalog study to reproduce the calculation. Only the configured synthetic smoke run on catalog 42 received the full 29-check decision. Transfer diagnostics do not extend that decision to other catalogs.
+
+\chaptertitle{05\quad SOURCES}{Evidence and references}
+
+\sub{cold-start-product-search-reliability}
+
+{\small\sffamily\color{Muted}The repository links below identify the evidence revision. The additional calculations on pages 2 and 3 use the stated inputs and assumptions.\par}
+
+\begingroup\small\raggedright
+
+\entry{R1}{\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/blob/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e/README.md}{Project documentation}}
+
+\entry{R2}{\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/blob/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e/docs/catalog_transfer.md}{docs/\allowbreak{}catalog\_\allowbreak{}transfer.md}}
+
+\entry{R3}{\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/blob/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e/docs/traffic_stability.md}{docs/\allowbreak{}traffic\_\allowbreak{}stability.md}}
+
+\entry{R4}{\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/blob/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e/docs/catalog_ranking.md}{docs/\allowbreak{}catalog\_\allowbreak{}ranking.md}}
+
+\entry{R5}{\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/blob/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e/docs/catalog_transfer.csv}{docs/\allowbreak{}catalog\_\allowbreak{}transfer.csv}}
+
+\endgroup
+
+\sub{Methods and data}
+
+ESCI [M1] illustrates a static relevance task and discounted gain [M2] summarizes ordering quality. Here exposure changes later scores. Post-selection bias [M3] is especially relevant to diagnostics confined to losing pairs.
+
+\begingroup\small\raggedright
+
+\entry{M1}{\href{https://arxiv.org/abs/2206.06588}{Chandan K. Reddy et al. (2022). Shopping Queries Dataset: A Large-Scale ESCI Benchmark for Improving Product Search. arXiv 2206.06588.}}
+
+\entry{M2}{\href{https://doi.org/10.1145/582415.582418}{K. Jarvelin and J. Kekalainen (2002). Cumulated Gain-Based Evaluation of IR Techniques. ACM TOIS. 10.1145/582415.582418}}
+
+\entry{M3}{\href{https://doi.org/10.1287/mnsc.1050.0451}{J. Smith and R. Winkler (2006). The Optimizer's Curse: Skepticism and Postdecision Surprise in Decision Analysis. Management Science. 10.1287/mnsc.1050.0451}}
+
+\entry{M4}{\href{https://doi.org/10.1214/aos/1176344552}{B. Efron (1979). Bootstrap Methods: Another Look at the Jackknife. Annals of Statistics. 10.1214/aos/1176344552}}
+
+\endgroup
+
+\vfill\textcolor{Teal}{\rule{\linewidth}{.5pt}}
+
+{\small\sffamily\href{https://github.com/ReviveCoding/cold-start-product-search-reliability}{ReviveCoding / cold-start-product-search-reliability}\par}
+
+\end{document}
