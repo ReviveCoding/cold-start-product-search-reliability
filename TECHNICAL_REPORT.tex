@@ -16,27 +16,33 @@
 \setlength{\tabcolsep}{4.5pt}
 \raggedbottom
 \setlength{\emergencystretch}{3em}
-\newcommand{\sub}[1]{\par\medskip{\large\bfseries\sffamily\color{Ink}#1\par}\nobreak}
+\newcommand{\sub}[1]{\subsection{#1}}
 \newcommand{\kicker}[1]{{\sffamily\bfseries\small\color{Teal}#1\par}\nobreak}
-\newcommand{\chaptertitle}[2]{\newpage\pdfbookmark[0]{#2}{part\thepage}\kicker{#1}\vspace{1pt}{\raggedright\color{Ink}\sffamily\fontsize{21}{24}\selectfont\bfseries #2\par}\vspace{5pt}}
+
 \newcommand{\mathline}[1]{\par\begingroup
 \setlength{\fboxsep}{9pt}\sbox0{$\displaystyle #1$}
 \colorbox{Mist}{\makebox[\dimexpr\linewidth-2\fboxsep\relax][c]{\color{Ink}\ifdim\wd0>.92\linewidth\resizebox{.92\linewidth}{!}{\usebox0}\else\usebox0\fi}}\par\endgroup}
 \newcommand{\entry}[2]{\par\noindent\hangindent=2.7em\hangafter=1\makebox[2.7em][l]{\textsf{\bfseries\color{Muted}#1}}#2\par}
+\setcounter{secnumdepth}{1}
+\clubpenalty=7000\widowpenalty=7000\displaywidowpenalty=7000
 \makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{0pt}{-2.6ex plus -.6ex minus -.1ex}{.7ex}{\raggedright\color{Ink}\LARGE\sffamily\bfseries}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{0pt}{-1.6ex plus -.2ex}{.2ex}{\raggedright\color{Teal}\large\sffamily\bfseries}}
 \def\ps@research{\def\@oddhead{\hbox to\textwidth{\color{Teal}\rule{15pt}{3pt}\hspace{7pt}\small\sffamily\bfseries RESEARCH\hfill\color{Muted}\footnotesize cold-start-product-search-reliability}}
 \def\@oddfoot{\hbox to\textwidth{\sffamily\footnotesize\color{Muted}Jinwoo Bae\hfill Technical report\quad\textcolor{Teal}{\bfseries\thepage}}}
 \let\@evenhead\@oddhead\let\@evenfoot\@oddfoot}
 \makeatother
 \pagestyle{research}
 \begin{document}
+
+
 \color{Ink}
 \linespread{1.075}\selectfont
 
 
 \pdfbookmark[0]{Cold-start ranking after the first click}{opening}
 
-\kicker{01\quad RESEARCH QUESTION}
+\kicker{RESEARCH QUESTION}
 
 {\raggedright\fontsize{25}{28}\selectfont\sffamily\bfseries Cold-start ranking after the first click\par}
 
@@ -46,11 +52,11 @@
 
 A small rank change can determine which product earns its first click. That click affects later searches, including queries the promotion rule never touched. The catalog transfer study isolates this feedback by replaying policies on common simulated traffic.
 
-\sub{Main finding}
+\textsf{\bfseries\color{Teal}Principal finding.}\enspace
 
 A conservative transfer rule changes which items become visible. The first feedback update can be larger than the entire transfer adjustment. A replay that holds later click histories fixed misses that channel.
 
-\sub{Information and intervention}
+\section{Information and intervention}
 
 Q-RSBT estimates behavioral evidence from query-compatible substitutes available at the scoring cutoff. It shrinks uncertain estimates toward category priors. The frontier ranker groups compatibility scores to the nearest thousandth and prioritizes a lower estimate of transfer value within groups. A fitted threshold targets mean displacement of 0.0095 with ties kept together. The budget is approximate. Queries without a positive warm ideal supply no calibration evidence.
 
@@ -67,11 +73,55 @@ Gated transfer versus base ranking & Ten-day paired utility & Synthetic catalogs
 \bottomrule
 \end{tabular}\par\endgroup
 
-\vfill{\small\sffamily\color{Muted}Source revision\quad\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/tree/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e}{\texttt{d057bb5d2c9a}}\hfill Recorded evidence \enspace 2\quad Analysis \enspace 3\quad Audit \enspace 4\par}
+
 
 \normalsize
 
-\chaptertitle{02\quad EVIDENCE}{Experimental record}
+
+
+\section{What enters the feedback loop}
+
+\subsection{Replaying earlier catalog and traffic changes}
+
+The original catalog study used catalog-ordinal-v1 at revision 7c0c5ae1. Its utility p10 was negative on traffic seeds 307 and 309. With catalog-margin-v2, the corresponding values rose from -1.1 on both seeds to +5.9 and +4.9. This result applies to the fixed synthetic catalog. Changing the catalog remains a separate research problem.
+
+Each scenario accumulates clicks per product across queries. One first click adds 0.04 to 0.06 times ln(2) to later scores, or 0.0277 to 0.0416. That exceeds the 0.01275 maximum transfer. The original score difference between ranks 10 and 11 within one fit level was only 0.00571.
+
+For each event, replay the promoted order using the base arm's click counts immediately before the event. Reuse the same query and position draws and discard updates from this diagnostic order. Its discovery count minus the base count measures immediate change. The full promoted count minus the diagnostic count measures propagation through earlier clicks.
+
+Across the 21 losing pairs on seeds 307 and 309, the immediate change was +11 relevant cold clicks and propagation contributed -207, for a net change of -196. Queries with no static promotion accounted for -241 of the net change. Neither irrelevant exposure nor false warm-up contributed to the loss. The two simulated arms matched the original daily utilities on all 3,600 rows. This decomposition is conditional on the losing pairs.
+
+The retriever, all 3,292 query-product rows, fitted predictors, transfer features and release configuration are unchanged. Both arms use the same new base. The gate still checks semantic match, support, confidence, compatibility and risk. It can promote at most one item from ranks 11 through 15 per query. No simulation feedback enters the static ranker.
+
+For "commuter backpack" the rank 9 to 11 gap widened from 0.01167 to 0.02094. The same candidate entered at rank 10, leaving rank 9 in place. Across all queries, ten promotions remained. The number entering at rank 9 dropped from eight to one. The other nine entered at rank 10. Archived v1 snapshots retain the original formula. Unversioned snapshots retain percentile fusion.
+
+Each seed uses 30 replications of three scenarios, ten days and 120 requests per day. The base and promoted arms share random draws. Each pair contributes the ten-day sum for one scenario and replication. The reported p10 is the linear 10th percentile of paired differences.
+
+Seeds 301 through 310 were known during development. Seeds 10001 through 10020 were reserved until the scoring rule was fixed. All runs use the same underlying catalog, histories, trained models and queries.
+
+Mean final utility rose in both sets. The new base gained more than the final policy, reducing the incremental mean contribution of transfer. Individual losses remain. On seeds 307 and 309, 18 of the 21 previous losses became nonnegative and five previously nonnegative pairs lost utility. All 30 v2 replays had zero irrelevant exposure and false warm-up in both arms.
+
+The regressions on 101 and 104 limit the result to traffic variation on the qualified catalog. A different catalog requires its own qualification. The archived V5 decision on personalized placement remains closed.
+
+\subsection{The frontier rule and its eligibility tests}
+
+A first click raises the product's later score by 0.0277 to 0.0416. This exceeds the entire transfer allowance of 0.01275. The simulator shares product history across queries. A small change near the cutoff can alter which products earn later clicks, even on other searches.
+
+The click-history decomposition reuses each base event's incoming click counts and position draws for a third, read-only ranking. On the 111 losing v2 pairs, immediate changes contributed +78 utility units and subsequent feedback contributed -1,198. Of the net -1,120, queries with no static promotion accounted for -421. These sums condition on losses. They do not estimate the average effect across all pairs.
+
+Blocking cold-for-cold exchanges alone left four negative p10 values. On catalog 104 it removed all six promotions. All nine eligible challengers for warm slots exceeded the original margin budget. On 102 the exchanges already displaced warm products, so that restriction alone changed nothing.
+
+The ranker keeps the v2 order and the 0.65 semantic and 0.35 behavioral mixture. In single-entry mode, both arms use the same revised score scale. For depth k, the prefix uses 1 - (rank - 1) / (2k) and the incumbent uses 0.375. Peers in the next five positions compete within the same catalog fit level.
+
+Let d be the native deficit from the incumbent and a the positive part of the calibrated click probability advantage. The adjusted gap at i is half its deficit plus the smallest residual max(0, d/2 - 0.35a/3) among peers at or below i in that window. This suffix minimum preserves order and leaves at least half the native deficit. Peers within 0.015 receive the incumbent score minus that gap. Other lower candidates retain a tenth of their native score. Historical v1 and v2 snapshots replay their original rules.
+
+The gate checks support, semantic match, confidence, compatibility and risk as before. It protects an existing cold slot, requires matched fit of at least two, and removes unreachable proposals before spending the single promotion. A successful promotion enters at position ten. Subsequent clicks can still change positions.
+
+The model groups compatibility to the nearest thousandth, then uses the confidence-weighted lower estimate of transfer value within each group. It retains the highest priorities that fit an estimated mean displacement of 0.0095, with indivisible ties. One scalar threshold travels with the fitted transfer model into serving and sensitivity checks. A new fit clears the prior threshold. The budget is approximate. Queries without an observed positive warm ideal provide no calibration evidence. All ten development catalogs passed the measured warm limit after calibration.
+
+Each replay has 30 replications and three scenarios. Sum utility over ten days per arm, then subtract base from gated within each pair. The p10 threshold remains zero. Each row below reports the number of runs with negative p10, the number of individual losses, and the mean paired delta. The two extra traffic seeds are shared across changed catalogs.
+
+\section{Results for the specified comparison}
 
 \begingroup 
 
@@ -100,7 +150,49 @@ The second contrast counts fewer losing simulations. It says nothing about the s
 
 \endgroup
 
-\chaptertitle{03\quad ANALYSIS}{How a first click can reverse the initial ordering}
+
+
+\section{All 218 catalog and traffic records}
+
+\par\begingroup\sffamily\footnotesize\setlength{\parskip}{0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.1\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.12\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.13\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.14\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.16\dimexpr\linewidth-54pt\relax}>{\raggedright\arraybackslash}p{0.16\dimexpr\linewidth-54pt\relax}@{}}
+\toprule
+\bfseries\color{Teal} Suite & \bfseries\color{Teal} Rule & \bfseries\color{Teal} Runs & \bfseries\color{Teal} p10 $<0$ & \bfseries\color{Teal} Min. p10 & \bfseries\color{Teal} Mean gain & \bfseries\color{Teal} Loss pairs \\
+\midrule
+smoke & v2 & 1 & 0 & 4.90 & 29.12 & 3 \\
+smoke & v3 & 1 & 0 & 11.80 & 28.58 & 0 \\
+traffic & v2 & 30 & 0 & 1.00 & 30.63 & 136 \\
+traffic & v3 & 30 & 0 & 8.90 & 31.04 & 0 \\
+original & v2 & 18 & 18 & \ensuremath{-}17.30 & 10.98 & 374 \\
+original & v3 & 18 & 0 & 0 & 11.05 & 9 \\
+development & v2 & 30 & 23 & \ensuremath{-}18.10 & 16.84 & 560 \\
+development & v3 & 30 & 0 & 0 & 14.31 & 17 \\
+held out & v2 & 30 & 26 & \ensuremath{-}18.00 & 7.99 & 556 \\
+held out & v3 & 30 & 0 & 0 & 16.14 & 18 \\
+\bottomrule
+\end{tabular}\par\endgroup
+
+Pair each v2 record with v3 at the same catalog seed and traffic seed within its suite. Each run summarizes 90 differences. The fourth column counts runs with a negative tenth percentile. The last column adds negative differences within runs. The minimum is taken across run-specific quantiles.
+
+\subsection{What zero at the tenth percentile permits}
+
+Order 90 paired utility differences as $d_{(1)}\leq\cdots\leq d_{(90)}$. With linear interpolation at fractional index $1+0.10(90-1)=9.9$, the quantile is $0.1d_{(9)}+0.9d_{(10)}$. With ten losses both entries are negative. With nine losses the sign depends on the tenth observation. With eight losses a zero quantile is compatible with severe losses in the first eight positions. This calculation explains why the tail count and lower quantile answer different questions.
+
+\subsection{Separating immediate and carried-over effects}
+
+Let $u_t(o,h)$ denote utility of ranking policy $o$ at event $t$ given prior history $h$ and common random position draws. Let $B$ and $G$ denote the base and gated trajectories. Apply the gated rule to the base history. Adding and subtracting that replay produces
+
+\mathline{\Delta U=\sum_t\{u_t(G,h^B_t)-u_t(B,h^B_t)\}+\sum_t\{u_t(G,h^G_t)-u_t(G,h^B_t)\}.}
+
+The first sum measures the immediate effect at fixed states. The second includes subsequent changes to those states. Switching which trajectory supplies the shared history changes the interpretation even when the total stays fixed.
+
+\subsection{Subsequent selective promotion work}
+
+V5-I.3 identified the unique reconstruction formula. V5-I.4.1 verified the target after aligning all 720 action records by (seed, proposal\_\allowbreak{}index, action), avoiding invalid comparison of independently ordered arrays.
+
+Neither the utility-only gate nor the strict safety-compatible gate passed. V5-J paired-contrast predictive modeling was therefore not justified.
+
+\section{How a first click can reverse the initial ordering}
 
 Write $d$ for the initial score lead of a warm item and $a$ for the transfer bonus to a cold competitor. A first click adds $b$ to that competitor. Consider a local comparison with all remaining score terms and the warm score fixed.
 
@@ -129,33 +221,27 @@ The first click reverses a strict warm lead when the initial gap lies in an inte
 
 The calculations use the largest recorded transfer. At a gap of 0.045 the sign depends on feedback magnitude. In the losing subset the two measured contributions sum to a loss of 1,120 utility units. That selected subset cannot identify the expected effect of changing the bonus.
 
-\chaptertitle{04\quad VERIFICATION}{Dependence within a group}
+
+
+\section{Reproducing the comparison}
 
 \kicker{Audit unit\quad scenario and replication}
 
 Preserve initial inventory and demand draws across each pair. Rebuild ranks after every exposure using only the clicks visible to that arm. Verify that the ten daily differences sum to each replication total. Check losses on unselected runs as well as the tail diagnostic.
 
-\sub{Statistical considerations}
-
-When several observations share the same source, the independent sampling unit can be much larger than a row. For a paired comparison let $S_g$ be the sum of signed differences within group $g$ and $N_g$ the number of eligible rows. The row-weighted target and the equal-group target are
-
-\mathline{\widehat D_r=\frac{\sum_g S_g}{\sum_g N_g},\qquad \widehat D_g=\frac1G\sum_g\frac{S_g}{N_g}.}
-
-The first estimates a change for a typical row. The second gives each source equal influence regardless of its length. When a study specifies one target, the other is a sensitivity analysis. Equal-sized groups make the two estimates coincide.
-
-For a paired cluster bootstrap, sample group identifiers with replacement. Copy all observations of the selected group into both arms with the same multiplicity. Recompute the complete statistic within each draw, including any ratio or class average. A rowwise draw would detach measurements that share circumstances. With only a few independent groups, report individual differences and the result of omitting each group.
-
 \sub{Catalog verification}
 
 Use the paired replay in the catalog study to reproduce the calculation. Only the configured synthetic smoke run on catalog 42 received the full 29-check decision. Transfer diagnostics do not extend that decision to other catalogs.
 
-\chaptertitle{05\quad SOURCES}{Evidence and references}
 
-\sub{cold-start-product-search-reliability}
 
-{\small\sffamily\color{Muted}The repository links below identify the evidence revision. The additional calculations on pages 2 and 3 use the stated inputs and assumptions.\par}
+\section{Study records and references}
+
+\subsection{Source files at the evidence revision}
 
 \begingroup\small\raggedright
+
+
 
 \entry{R1}{\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/blob/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e/README.md}{Project documentation}}
 
@@ -167,13 +253,25 @@ Use the paired replay in the catalog study to reproduce the calculation. Only th
 
 \entry{R5}{\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/blob/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e/docs/catalog_transfer.csv}{docs/\allowbreak{}catalog\_\allowbreak{}transfer.csv}}
 
+
+
+\entry{E1}{\href{https://github.com/ReviveCoding/cold-start-product-search-reliability/blob/d057bb5d2c9ab0cb79fc99c0af0f50a346d5e11e/docs/v5_selective_promotion_closeout.md}{docs/\allowbreak{}v5\_\allowbreak{}selective\_\allowbreak{}promotion\_\allowbreak{}closeout.md}}
+
 \endgroup
 
-\sub{Methods and data}
+\subsection{Methods and data}
+
+
 
 ESCI [M1] illustrates a static relevance task and discounted gain [M2] summarizes ordering quality. Here exposure changes later scores. Post-selection bias [M3] is especially relevant to diagnostics confined to losing pairs.
 
+
+
+\textsf{\color{Teal}[S1]} The feedback mechanism matters because changes in exposure affect the future information on which ordering is based.
+
 \begingroup\small\raggedright
+
+
 
 \entry{M1}{\href{https://arxiv.org/abs/2206.06588}{Chandan K. Reddy et al. (2022). Shopping Queries Dataset: A Large-Scale ESCI Benchmark for Improving Product Search. arXiv 2206.06588.}}
 
@@ -183,9 +281,15 @@ ESCI [M1] illustrates a static relevance task and discounted gain [M2] summarize
 
 \entry{M4}{\href{https://doi.org/10.1214/aos/1176344552}{B. Efron (1979). Bootstrap Methods: Another Look at the Jackknife. Annals of Statistics. 10.1214/aos/1176344552}}
 
+
+
+\entry{S1}{\href{https://arxiv.org/abs/1710.11214}{Allison J. B. Chaney, Brandon M. Stewart and Barbara E. Engelhardt (2018). How algorithmic confounding in recommendation systems increases homogeneity and decreases utility. RecSys.}}
+
 \endgroup
 
-\vfill\textcolor{Teal}{\rule{\linewidth}{.5pt}}
+\medskip\textcolor{Teal}{\rule{\linewidth}{.5pt}}
+
+
 
 {\small\sffamily\href{https://github.com/ReviveCoding/cold-start-product-search-reliability}{ReviveCoding / cold-start-product-search-reliability}\par}
 
