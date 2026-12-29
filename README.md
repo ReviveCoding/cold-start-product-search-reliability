@@ -8,6 +8,8 @@ An end-to-end research and production-style framework for **query-conditioned su
 
 New and sparse-history products can be semantically relevant but under-ranked because established products accumulate clicks and purchases. Naive age or popularity bonuses may improve exposure while promoting irrelevant products, displacing strong warm products, or creating self-reinforcing feedback.
 
+Across six transfer catalogs (101–106), the number of paired replays with lower utility than the base fell from 111 under v2 to two under v3. Only the synthetic smoke run on catalog 42 received the full 29-check assessment. [Transfer evaluation](docs/catalog_transfer.md)
+
 The framework implements **Q-RSBT** (Query-Conditioned Reliable Substitute Behavioral Transfer):
 
 1. fit retrieval statistics only on the catalog available at each scoring block;
