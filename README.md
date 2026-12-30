@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/ReviveCoding/cold-start-product-search-reliability/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/ReviveCoding/cold-start-product-search-reliability/actions/workflows/ci.yml?query=branch%3Amain)
 
-An end-to-end research and production-style framework for **query-conditioned substitute behavioral transfer**, strict temporal retrieval, bounded cold-start intervention, offline experimentation validity, immutable release publication, and failure-aware serving.
+Q-RSBT ranks a new product using behavioral signals from substitute products for the same query. It limits how far that evidence can move the product and checks whether the change hurts overall ranking utility.
 
 ## What problem it solves
 
